@@ -37,9 +37,17 @@
     </div>
     <div class="source-head"><span>OpenUI Lang source</span><span id="sourceStat" class="dim"></span></div>
     <pre id="source" class="source"></pre>
+    <textarea id="custom" class="source custom hidden" spellcheck="false" aria-label="Your OpenUI program"
+      placeholder="Paste or write an OpenUI program, then press Stream. Components of the LVGL panel library (Slider, Knob, Switch, ...) or of the standard OpenUI library (Card, TextContent, BarChart, Table, Tabs, ...) both work; the library is picked from the names you use."></textarea>
     <div id="modelBox" class="model hidden">
-      <textarea id="prompt" rows="2" placeholder="Ask the model for a panel, e.g. a fan controller with speed and timer"></textarea>
-      <button id="ask">Ask model</button>
+      <textarea id="prompt" rows="2" placeholder="Ask the model, e.g. a greenhouse panel with fan speed, a temperature chart and a watering schedule"></textarea>
+      <div class="model-side">
+        <select id="modelLib" title="Component library the model writes">
+          <option value="standard">Standard OpenUI</option>
+          <option value="lvgl">LVGL panel</option>
+        </select>
+        <button id="ask">Ask model</button>
+      </div>
     </div>
   </section>
 

@@ -1,0 +1,15 @@
+# ESP-IDF component manifest: OpenUI for LVGL's device renderer.
+version: "0.3.0"
+description: Native LVGL 9 renderer for streamed OpenUI Lang (the device side of OpenUI for LVGL)
+license: MIT
+dependencies:
+  idf: ">=5.0"
+  lvgl/lvgl: "~9.2.2"
+files:
+  include:
+    - "CMakeLists.txt"
+    - "include/**/*"
+    - "src/**/*"
+    - "LICENSE"
+    - "README.md"
+    - "PROTOCOL.md"

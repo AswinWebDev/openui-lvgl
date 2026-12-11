@@ -83,6 +83,44 @@ test("recording timer: queries poll, buttons run mutations, the form validates b
   }
 });
 
+test("model text is fitted to the device's fonts; option keys reach the program unchanged", async () => {
+  const d = await device();
+  try {
+    assert.equal(d.gw.limits.charset, "ascii", "the simulator announces LVGL's built-in fonts");
+    d.gw.load(`root = Stack([t, m])
+t = Text("Thermostat – Café ✓", "title")
+m = Select("mode", [SelectItem("éco", "Éco …"), SelectItem("comfort", "Comfort ☀")], "Mode", $mode)`);
+    await d.settle();
+    const tree = await d.sim.dump();
+    assert.equal(findNode(tree, "t").text, "Thermostat - Cafe \uF00C");
+    assert.deepEqual(findNode(tree, "mode").options, ["éco", "comfort"], "option keys are unchanged");
+    const opts = [...d.gw.mirror.byId.values()].find((m) => m.kind === "select").props.get("opts");
+    assert.match(opts, /"éco" "Eco \.\.\." "comfort" "Comfort"/, `labels are fitted, keys are not: ${opts}`);
+    assert.equal(d.deviceErrors.length, 0);
+  } finally {
+    await d.close();
+  }
+});
+
+test("a quick tap whose press and release arrive between two input polls still reaches the widget", async () => {
+  const d = await device();
+  try {
+    d.gw.load(program("studio-light"));
+    await d.settle();
+    const at = await d.sim.find("power");
+    assert.equal((await d.sim.host()).power, true);
+    // Press and release with no LVGL time in between, as a trackpad tap-to-click delivers them.
+    d.sim.pointer(at.x, at.y, true);
+    d.sim.pointer(at.x, at.y, false);
+    await d.settle();
+    assert.equal((await d.sim.host()).power, false, "the switch toggled on the device");
+    assert.equal(d.gw.view.store.get("$on"), false, "the change reached the program");
+    assert.equal(d.deviceErrors.length, 0);
+  } finally {
+    await d.close();
+  }
+});
+
 test("a second developer's own library maps onto the same native widgets", async () => {
   // Different names and prop names, the same adapter and device.
   const Zone = defineComponent({

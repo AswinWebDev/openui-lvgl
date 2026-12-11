@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { byteLength, decodeDeviceLine, encodeOp, quote, tokenize, truncateUtf8, utf8Slice } from "../host/protocol.mjs";
 import { chunkers } from "../host/replay.mjs";
+import { fitText } from "../host/glyphs.mjs";
 import { scaleRange, toText } from "../host/native.mjs";
 
 test("quote and tokenize round-trip any text", () => {
@@ -31,6 +32,20 @@ test("ops encode with keywords bare and strings quoted", () => {
   assert.equal(encodeOp({ op: "SET", id: 3, prop: "range", value: [0, 100, 1, 0] }), "SET 3 range 0 100 1 0");
   assert.equal(encodeOp({ op: "SET", id: 3, prop: "opts", value: ["a", "Alpha"] }), 'SET 3 opts "a" "Alpha"');
   assert.equal(encodeOp({ op: "VAL", id: 3, value: "hi", ack: 4 }), 'VAL 3 "hi" 4');
+});
+
+test("text is fitted to the device's fonts: typography, accents, symbols, and a visible ? for the rest", () => {
+  assert.equal(fitText("Thermostat – Café", "ascii"), "Thermostat - Cafe");
+  assert.equal(fitText("“ok” … 21 ℃ · 3×4 ≥ 2", "ascii"), '"ok" ... 21 \u00B0C \u2022 3x4 >= 2');
+  assert.equal(fitText("Ready ✓", "ascii"), "Ready \uF00C", "a check mark becomes LV_SYMBOL_OK");
+  assert.equal(fitText("Launch 🚀 now", "ascii"), "Launch now", "a decorative emoji with no symbol is left out");
+  assert.equal(fitText("東京", "ascii"), "??", "letters the font cannot draw stay visible as ?");
+  assert.equal(fitText("naïve Straße", "latin1"), "naïve Straße", "latin1 keeps Latin-1 letters");
+  assert.equal(fitText("anything 東京 ✓", "utf8"), "anything 東京 ✓", "utf8 sends text unchanged");
+  for (const s of ["Café – “x” ✓ 🚀 東", "plain", "21℃ ±2", " lead and trail "])
+    assert.equal(fitText(fitText(s)), fitText(s), `idempotent: ${s}`);
+  assert.equal(fitText("plain ASCII 40% at 4300 K"), "plain ASCII 40% at 4300 K");
+  assert.equal(truncateUtf8("abcdefghijklmnop", 10, "..."), "abcdefg...");
 });
 
 test("UTF-8 truncation never splits a character", () => {

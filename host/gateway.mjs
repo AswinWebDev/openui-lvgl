@@ -8,12 +8,13 @@
 //   gw.begin(); gw.push(chunk); ...; gw.end();
 import { mergeStatements, parseStructuredRules, validate } from "@openuidev/lang-core";
 import { createRendererRuntime } from "@openuidev/lang-core/runtime";
+import { CHARSETS } from "./glyphs.mjs";
 import { lvglLibrary } from "./library.mjs";
 import { decodeDeviceLine, encodeOp, byteLength } from "./protocol.mjs";
 import { DeviceMirror, valueToken } from "./sync.mjs";
 import { buildDeviceTree, pendingStatement, programValue } from "./tree.mjs";
 
-const DEFAULT_LIMITS = { nodes: 128, depth: 12, text: 256, opts: 24, line: 1024, key: 31 };
+const DEFAULT_LIMITS = { nodes: 128, depth: 12, text: 256, opts: 24, line: 1024, key: 31, charset: "ascii" };
 
 /**
  * @param {object} options
@@ -306,6 +307,8 @@ export class Gateway {
           opts: msg.opts ?? DEFAULT_LIMITS.opts,
           line: msg.line ?? DEFAULT_LIMITS.line,
           key: 31,
+          // A device that does not announce its fonts gets LVGL's built-in coverage.
+          charset: CHARSETS.includes(msg.charset) ? msg.charset : DEFAULT_LIMITS.charset,
         };
         this.lastSeq = Math.max(this.lastSeq, msg.seq ?? 0);
         this._readyWaiter?.(msg);
@@ -348,7 +351,13 @@ export class Gateway {
     if (!node || !this.view) return;
     if (ev.event === "change" && node.meta.field) {
       const f = node.meta.field;
-      const value = programValue(f, ev.value);
+      let value = programValue(f, ev.value);
+      if (f.wrap === "array") value = [value];
+      if (f.path) {
+        // One entry of a record (a checkbox of a group): keep the others.
+        const cur = this._fieldValue(f);
+        value = { ...(cur && typeof cur === "object" && !Array.isArray(cur) ? cur : {}), [f.path]: value };
+      }
       // The device already shows this value: record it so the next diff does not echo it.
       this.mirror.noteDeviceValue(ev.id, valueToken({ type: f.type, v: f.type === "text" ? String(ev.value) : Number(ev.value) }));
       if (f.reactive) f.setValue(value);

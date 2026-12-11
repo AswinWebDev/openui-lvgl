@@ -9,6 +9,7 @@
 import { resolveStateField } from "@openuidev/lang-core";
 import { split, tokenize } from "@openuidev/lang-core";
 import { scaleRange, toText, vnode } from "./native.mjs";
+import { ellipsisFor, fitText } from "./glyphs.mjs";
 import { truncateUtf8, utf8Slice } from "./protocol.mjs";
 
 /** The statement a component id belongs to: `root.2` -> `root`. */
@@ -46,10 +47,15 @@ export function buildDeviceTree(root, env) {
   // One slot stays free for the "not shown" diagnostic.
   const budget = Math.max(1, limits.nodes - 1);
 
-  const text = (s) => truncateUtf8(s, limits.text);
+  // Display text is fitted to the device's fonts, then cut to its string limit.
+  const charset = limits.charset ?? "ascii";
+  const text = (s) => truncateUtf8(fitText(s, charset), limits.text, ellipsisFor(charset));
   const fixProps = (props) => {
     for (const [k, v] of Object.entries(props)) {
       if (typeof v === "string") props[k] = text(v);
+      else if (k === "opts" && Array.isArray(v))
+        // [value, label, ...]: values are keys the device reports back, so only labels are fitted.
+        props[k] = v.map((x, i) => (typeof x !== "string" ? x : i % 2 ? text(x) : truncateUtf8(x, limits.text)));
       else if (Array.isArray(v)) props[k] = v.map((x) => (typeof x === "string" ? text(x) : x));
     }
     return props;
@@ -86,9 +92,14 @@ export function buildDeviceTree(root, env) {
       }
       result.count++;
       const key = keyFor(`${parentKey}/${value.kind}`);
-      const node = { key, kind: value.kind, props: fixProps({ ...value.props }), children: [], meta: {} };
-      node.props.grow = grow;
-      node.children = visit(value.children, key, depth + 1, formName, 0);
+      // A composed part may compute its props against the device (a chart inside a card).
+      const ctx = { streaming: env.streaming, limits };
+      const raw = value.$device ? value.$device(ctx) : { ...value.props };
+      const node = { key, kind: value.kind, props: fixProps(raw), children: [], meta: { formName } };
+      if (node.props.grow === undefined) node.props.grow = grow;
+      if (value.field) attachField(node, value.field, formName, "");
+      if (value.click) node.meta.click = { ...value.click, formName };
+      node.children = visit(value.children, key, depth + 1, formName, value.childGrow ?? 0);
       return [node];
     }
     if (!isElement(value)) {
@@ -140,28 +151,29 @@ export function buildDeviceTree(root, env) {
     if (props.grow === undefined) props.grow = grow;
     const node = { key, kind: desc.kind, props, children: [], meta: { statementId: el.statementId, componentId: el.componentId, formName } };
 
-    if (desc.field) {
-      const f = desc.field(el.props);
-      const field = resolveStateField(
-        f.name,
-        f.value,
-        view.store,
-        view.evaluationContext,
-        (name) => view.getFieldValue(formName, name),
-        (name, v) => view.setFieldValue(formName, f.componentType, name, v),
-      );
-      node.props.key = utf8Slice(f.name || el.statementId || "", limits.key);
-      node.meta.field = { ...f, formName, reactive: field.isReactive, setValue: field.setValue, current: field.value };
-      node.value = deviceValue(f, field.value);
-    } else {
-      node.props.key = utf8Slice(el.statementId ?? el.componentId ?? "", limits.key);
-    }
+    if (desc.field) attachField(node, desc.field(el.props), formName, el.statementId);
+    else node.props.key = utf8Slice(el.statementId ?? el.componentId ?? "", limits.key);
     if (desc.click) node.meta.click = { ...desc.click(el.props), formName };
 
     const childForm = desc.form ? desc.form(el.props) ?? formName : formName;
     const childGrow = desc.childGrow ? desc.childGrow(el.props) : 0;
     if (desc.children) node.children = visit(desc.children(el.props), key, depth + 1, childForm, childGrow);
     return [node];
+  }
+
+  /** Bind a device widget to a form field or $variable (spec 5.2, 5.3). */
+  function attachField(node, f, formName, fallbackKey) {
+    const field = resolveStateField(
+      f.name,
+      f.value,
+      view.store,
+      view.evaluationContext,
+      (name) => view.getFieldValue(formName, name),
+      (name, v) => view.setFieldValue(formName, f.componentType, name, v),
+    );
+    node.props.key = utf8Slice((f.path ? `${f.name}.${f.path}` : f.name) || fallbackKey || "", limits.key);
+    node.meta.field = { ...f, formName, reactive: field.isReactive, setValue: field.setValue, current: field.value };
+    node.value = deviceValue(f, field.value);
   }
 
   result.roots = visit(root, "", 1, undefined, 0);
@@ -171,8 +183,15 @@ export function buildDeviceTree(root, env) {
   return result;
 }
 
-/** A field's current value in the device's form: scaled integer, 0/1, or text. */
+/**
+ * A field's current value in the device's form: scaled integer, 0/1, or text. A field
+ * may hold one entry of a record (`path`: a checkbox in a group) or the first element
+ * of an array (`wrap: "array"`: a range slider with one thumb).
+ */
 export function deviceValue(f, v) {
+  if (f.path) v = v && typeof v === "object" && !Array.isArray(v) ? v[f.path] : undefined;
+  if (f.wrap === "array") v = Array.isArray(v) ? v[0] : v;
+  if (v == null && f.fallback !== undefined) v = f.fallback; // e.g. defaultChecked, a default slider value
   if (f.type === "number") {
     const n = typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
     const [min] = f.range;

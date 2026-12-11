@@ -1,6 +1,6 @@
 {
   "name": "openui-lvgl",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Stream OpenUI Lang to native LVGL widgets on embedded displays: a gateway built on @openuidev/lang-core and a bounded C renderer for LVGL 9.",
   "private": true,
   "type": "module",
@@ -12,6 +12,7 @@
     ".": "./host/index.mjs",
     "./library": "./host/library.mjs",
     "./native": "./host/native.mjs",
+    "./standard": "./host/standard/index.mjs",
     "./model": "./host/model.mjs",
     "./package.json": "./package.json"
   },

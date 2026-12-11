@@ -4,9 +4,13 @@
 
 Builder: Aswin Vinod. An entry for the Renderer track of [Burn The Chat](https://www.burnthechat.com/).
 
+**[▶ Try it in your browser](https://aswinwebdev.github.io/openui-lvgl/)**: the real device (LVGL and the C renderer, compiled to WebAssembly) and the OpenUI gateway, running in the page. Stream a panel, drag a slider before the answer finishes, unplug the gateway, paste your own program. No install, no API key; it works on a phone.
+
 ![A studio light panel mid-stream: the brightness slider is already usable and moved to 48% while the rest of the program is still arriving](docs/images/studio-midstream.png)
 
-A gateway runs the official OpenUI runtime ([`@openuidev/lang-core`](https://www.npmjs.com/package/@openuidev/lang-core) 1.3.0) and keeps a microcontroller's LVGL 9 widget tree in step with it over a small, bounded line protocol. The device creates real LVGL widgets (`lv_slider`, `lv_dropdown`, `lv_textarea`, `lv_switch`, ...), keeps each one's identity, focus and the user's edits while later statements stream in, and drives its hardware from local callbacks that keep working when the gateway drops away.
+A gateway runs the official OpenUI runtime ([`@openuidev/lang-core`](https://www.npmjs.com/package/@openuidev/lang-core) 1.3.0) and keeps a microcontroller's LVGL 9 widget tree in step with it over a small, bounded line protocol. The device creates real LVGL widgets (`lv_slider`, `lv_dropdown`, `lv_textarea`, `lv_switch`, `lv_chart`, `lv_table`, ...), keeps each one's identity, focus and the user's edits while later statements stream in, and drives its hardware from local callbacks that keep working when the gateway drops away.
+
+It speaks the **standard OpenUI component library**: all 82 components of `openuiLibrary`, with upstream's exact signatures, drawn with native charts, tables, tabs, forms and cards. A program written for any standard OpenUI app, or by a model given the official prompt, runs on the device unchanged. A second, hardware-oriented library (sliders, knobs, indicators) drives control panels.
 
 ```
  model or replay                gateway (Node, host/)                          device (C, src/ + LVGL 9.2)
@@ -25,16 +29,32 @@ Every number below is measured and reproducible with the command next to it. All
 | OpenUI 1.0 conformance, program level (official fixtures, pinned) | **59/59** | `make conformance` → [COVERAGE.md](COVERAGE.md) |
 | Native mount: the LVGL tree equals the evaluated program, streamed = batch | **58/58** | same |
 | Native interaction: fixture clicks and typing replayed as LVGL pointer and keypad input | **12/12** | same |
-| Device tests (protocol, limits, identity, focus, edit conflicts, memory) | **104/104** checks, also under ASan + UBSan | `make test`, `make asan` |
-| Gateway and integration tests (incl. a 300-seed diff property test) | **25/25** | `make test` |
+| Standard OpenUI library (`openuiLibrary` of `@openuidev/react-ui` 0.20.3) | **82/82** components mapped: 73 native widgets, 9 data items drawn by their parent | `make test` → [COVERAGE.md](COVERAGE.md#component-coverage-on-the-device) |
+| The package's official example programs on the device | **6/6** stream one character at a time with 0 OpenUI errors, 0 rejected ops, 0 placeholders, same tree as a whole load | `make test` (`test/standard.test.mjs`) |
+| Device tests (protocol, limits, identity, focus, edit conflicts, charts, tables, tabs, memory) | **148/148** checks, also under ASan + UBSan | `make test`, `make asan` |
+| Gateway and integration tests (incl. a 300-seed diff property test) | **36/36** | `make test` |
+| The browser demo's device is the same device | the WebAssembly build makes the **same widget tree as the native simulator for all 9 example programs** | `make web`, `make test` (`test/wasm.test.mjs`) |
+| The renderer as a firmware library | a plain CMake firmware project builds LVGL + `openui_lvgl` with `add_subdirectory()` and completes the handshake | `make cmake-check` |
 | Protocol fuzzing, ASan + UBSan | 20 000 iterations, 0 reports, heap back to baseline after each reset | `make asan` |
 | First usable control in the studio panel | after **280 of 814** source characters with 1-character chunks (281 irregular, 350 whole statements) | `make bench` → [reports/BENCHMARKS.md](reports/BENCHMARKS.md) |
-| Gateway + device cost per streamed chunk | **≈0.1 ms** (Apple M4) | same |
-| Native key press → change event at the gateway | median **12.7 ms**, p95 19.3 ms (the device polls input every 16 ms) | same |
-| Final tree identical for every chunking | yes, both example programs | same |
-| Renderer code size, Cortex-M4F `-Os` | **20.3 KiB** (20 799 bytes) code, 0 bytes static RAM | `make size` |
-| RAM `oui_create()` reserves (defaults: 128 widgets) | 18.7 KiB (19 194 bytes) of the LVGL heap, 116 B per widget slot | `make size` |
-| Peak LVGL heap, studio panel at 480×320 (incl. LVGL, theme, host UI) | 54.2 KiB (`LV_MEM_SIZE` 128 KiB) | `make bench` |
+| Gateway + device cost per streamed chunk | **≤ 0.2 ms** with 1-character and irregular chunks; ≤ 0.5 ms per whole statement (Apple M4; this run's figures in [reports/BENCHMARKS.md](reports/BENCHMARKS.md)) | same |
+| Largest official example (KPI and product cards, 1 907 chars, 61 widgets) | 0 rejected ops at every chunking, 65.8 KiB peak LVGL heap (64-bit simulator; the 32-bit WebAssembly build, closer to a microcontroller, shows 44.6 KiB in the browser demo) | same |
+| Native key press → change event at the gateway | median **11.5 ms**, p95 17.5 ms (the device polls input every 16 ms) | same |
+| Final tree identical for every chunking | yes, all three benchmarked programs | same |
+| Renderer code size, Cortex-M4F `-Os` | **25.4 KiB** (26 015 bytes) code, 0 bytes static RAM | `make size` |
+| RAM `oui_create()` reserves (defaults: 128 widgets) | 18.7 KiB (19 198 bytes) of the LVGL heap, 116 B per widget slot | `make size` |
+| Peak LVGL heap, studio panel at 480×320 (incl. LVGL, theme, host UI) | 54.4 KiB (`LV_MEM_SIZE` 128 KiB) | `make bench` |
+
+### The standard OpenUI library on a microcontroller
+
+| | | |
+| --- | --- | --- |
+| ![A greenhouse panel: tabs, a two-series line chart, a fan slider and vent switches](docs/images/greenhouse-climate.png) | ![The same panel's watering tab: a native table and a button](docs/images/greenhouse-watering.png) | ![The official KPI and product cards example](docs/images/standard-kpi-cards.png) |
+| A panel written with the standard library ([examples/greenhouse](examples/greenhouse/program.oui)) | Its second tab: switching is local to the device | The official KPI cards example |
+| ![The official bar chart example: lv_chart with a legend](docs/images/standard-bar-chart.png) | ![The official form example: validated inputs and a dropdown](docs/images/standard-form.png) | ![The recording timer mid-take](docs/images/recorder-recording.png) |
+| The official bar chart example | The official form example | The panel library: a Query, Mutations and a Form |
+
+Every image is a real LVGL frame from the simulator (`node tools/snapshots.mjs`).
 
 ## Quick start
 
@@ -47,6 +67,13 @@ Needs macOS or Linux (Windows: WSL2), a C compiler, GNU Make, curl, tar and Node
 
 `make help` lists every target. Everything runs offline after `make deps`; no model or API key is needed.
 
+The browser demo builds with [Emscripten](https://emscripten.org) (`brew install emscripten`, or the emsdk):
+
+    make web        # build-web/site: a static folder (1.6 MiB, 510 KiB of WebAssembly)
+    make web-serve  # serve it at http://localhost:8090, as a static host would
+
+`.github/workflows/pages.yml` builds and publishes it with GitHub Pages on every push to `main` (enable Pages with "GitHub Actions" as the source).
+
 ### Try the demo
 
 In the simulator page, choose **Studio light**, pick a chunking (one character is the most demanding) and press **Stream**. The replay is deliberately throttled and labelled as a replay.
@@ -56,6 +83,8 @@ In the simulator page, choose **Studio light**, pick a chunking (one character i
 3. **Cut feed** stops the stream: what arrived stays usable. **Unplug gateway** drops the link: the panel keeps driving the lamp; **Replug** sends what was missed and keeps your offline edits.
 4. **Apply edit** merges an edit-mode patch (a fill-light card): existing widgets keep their values and focus.
 5. Switch to **Recording timer**: the same renderer and library run a program with a polling Query, Mutations and a validated Form.
+6. Pick **Greenhouse (standard library)** or one of the **Standard OpenUI examples**: charts, tables, tabs and forms from the standard component library, streamed onto native widgets. Switch tabs on the device: it happens locally, without the gateway.
+7. Pick **Your own program…**, paste any OpenUI program and press **Stream**. The library is chosen from the component names it uses.
 
 `Tab` moves focus, `Enter` presses, typing goes into text fields, and the on-page encoder buttons turn and push.
 
@@ -81,7 +110,7 @@ gw.end();                                     // or gw.cancel() if the feed is c
 gw.edit(patch);                               // edit mode: merge a finished patch
 ```
 
-`spawnSimulator()` gives the same `transport` for the desktop simulator, `replay()` streams a saved program at a chosen chunking and speed, and `lvglPrompt()` is the system prompt for a model (`node bin/openui-lvgl.mjs prompt`). [host/model.mjs](host/model.mjs) streams from any OpenAI-compatible endpoint when `OPENUI_LVGL_MODEL_URL`, `OPENUI_LVGL_MODEL` and `OPENUI_LVGL_API_KEY` are set; the simulator then shows an "Ask model" box. That adapter is tested against a local mock server only; no live model run is claimed.
+`library: standardLibrary` (also exported) renders the standard OpenUI component library instead, and `detectLibrary(text)` picks one from a program's component names. `spawnSimulator()` gives the same `transport` for the desktop simulator, `replay()` streams a saved program at a chosen chunking and speed, and `standardPrompt()` / `lvglPrompt()` are system prompts for a model (`node bin/openui-lvgl.mjs prompt --library standard`): the upstream signatures, notes, examples and rules, plus what a small screen needs. [host/model.mjs](host/model.mjs) streams from any OpenAI-compatible endpoint (OpenAI, DeepSeek, Nebius, OpenRouter, a local Ollama, ...) when `OPENUI_LVGL_MODEL_URL`, `OPENUI_LVGL_MODEL` and `OPENUI_LVGL_API_KEY` are set; the simulator then shows an "Ask model" box. That adapter is tested against a local mock server only; no live model run is claimed.
 
 ### Your own components
 
@@ -101,11 +130,18 @@ const Setpoint = defineComponent({
 });
 ```
 
-`test/programs.test.mjs` runs a complete library written this way. The conformance run maps the official fixture library the same way ([conformance/fixture-library.mjs](conformance/fixture-library.mjs)).
+`test/programs.test.mjs` runs a complete library written this way. The conformance run maps the official fixture library the same way ([conformance/fixture-library.mjs](conformance/fixture-library.mjs)), and [host/standard/index.mjs](host/standard/index.mjs) maps all 82 standard components, including composed ones (a checkbox group becomes native checkboxes that write one record).
 
 ### Device (C)
 
-Add `src/openui_lvgl.c`, `src/oui_widgets.c` and `include/` to an LVGL 9.2 project:
+The renderer is two C11 files and one header, with no libc calls beyond `string.h`. Add it to an LVGL 9.2 project in whichever way the project builds:
+
+- **CMake**: `add_subdirectory(openui-lvgl)` and link `openui_lvgl`; your project provides the `lvgl` target ([tools/cmake-consumer](tools/cmake-consumer/CMakeLists.txt) is a complete example, built by `make cmake-check`).
+- **ESP-IDF**: put the repository in `components/` (it registers itself and requires the `lvgl` component; [idf_component.yml](idf_component.yml) for the component manager).
+- **PlatformIO**: `lib_deps = https://github.com/AswinWebDev/openui-lvgl` ([library.json](library.json)).
+- **Anything else**: compile `src/openui_lvgl.c` and `src/oui_widgets.c` with `include/` and `src/` on the include path.
+
+The ESP-IDF and PlatformIO manifests have not been built here (no board or toolchain); the CMake path has.
 
 ```c
 #include "openui_lvgl.h"
@@ -144,27 +180,29 @@ for (;;) {                                    /* your main loop */
 - **No lost edits.** Each event carries a sequence number; a program value computed before the gateway saw the user's latest edit is ignored by the device. The gateway records what the device reports, so nothing is echoed back.
 - **Bounded on both sides.** The gateway respects the limits the device announces (widgets, depth, string and line length, options) and degrades with an on-screen diagnostic. The device validates every operation anyway. A slow link never queues stale states: the diff always goes from what the device has to the newest tree, within an acknowledged byte window.
 - **Outages.** If the link drops, the panel keeps working locally. On reconnect, `SYNC` brings the device's values to the gateway first, then the missed structure is sent.
+- **Text fits the fonts.** Models write curly quotes, dashes, accented letters and emoji; LVGL's built-in fonts draw ASCII and draw a box for the rest. The device announces its fonts (`READY ... charset=ascii`) and the gateway maps text onto them: `–` becomes `-`, `é` becomes `e`, `✓` and `⚠` become LVGL's own symbols, and anything without a stand-in shows as `?` rather than silently disappearing.
 
 ## Repository
 
 | Path | What |
 | --- | --- |
-| `include/`, `src/` | The device renderer: protocol, reconciler, 16 native widget kinds (C11, LVGL 9.2) |
+| `include/`, `src/` | The device renderer: protocol, reconciler, 20 native widget kinds including chart, pie, table and tabs (C11, LVGL 9.2, no libc needed) |
 | `config/lv_conf.h` | The LVGL configuration used everywhere |
-| `host/` | The gateway: runtime driving, tree builder, mirror diff, protocol, default library, transports, replay, model adapter |
-| `sim/` | Desktop simulator: native LVGL process (`oui_sim.c`) and the browser front end (`server.mjs`, `web/`) |
-| `examples/` | Studio light (with an edit patch), recording timer (with its tools), example firmware glue |
+| `host/` | The gateway: runtime driving, tree builder, mirror diff, protocol, the panel library, font fitting, transports, replay, model adapter |
+| `host/standard/` | The standard OpenUI library: ported signatures (generated by `tools/port-standard-library.py`) and the native mapping of all 82 components |
+| `sim/` | Simulator: native LVGL process (`oui_sim.c`, also built to WebAssembly), the session shared by the local server and the browser demo (`session.mjs`), the page (`web/`) |
+| `examples/` | Studio light (with an edit patch), recording timer (with its tools), greenhouse (standard library), the six official standard-library examples (`standard/`), example firmware glue |
 | `conformance/` | Runner for the pinned official fixtures (`upstream/`), the fixture library mapping, the feature matrix |
 | `test/` | C device tests and fuzzer, JS unit, property and native integration tests |
 | `bench/`, `reports/` | Streaming measurements and generated reports |
-| `tools/` | Cortex-M size report, screenshot renderer |
+| `tools/` | Cortex-M size report, screenshot renderer, standard library port, web demo builder and static server, CMake consumer |
 | `proof/` | The original flat-stack proof this started from (`make proof`) |
 | `docs/` | Hardware status and porting, submission copy, video script |
 
 ## Limits and what is not supported
 
-Images, charts, tabs and data tables are not in the default library yet; a component without a native mapping shows a "Cannot show X" diagnostic and the rest renders. The full matrix of supported and unsupported behaviour, with how each is verified and which parts are inherited from lang-core, is in [COVERAGE.md](COVERAGE.md).
+What a microcontroller panel cannot do is shown, not hidden: images appear as a labelled placeholder (the device does not fetch URLs), markdown as plain paragraphs, an editable table read-only, stacked and radar charts as grouped bars. A component of a custom library without a native mapping shows a "Cannot show X" diagnostic and the rest renders. The full matrix of supported and unsupported behaviour, with how each is verified and which parts are inherited from lang-core, is in [COVERAGE.md](COVERAGE.md).
 
 ## Credits
 
-Built by Aswin Vinod. Uses [LVGL](https://github.com/lvgl/lvgl) 9.2.2 (MIT) and [OpenUI](https://github.com/thesysdev/openui)'s `@openuidev/lang-core` 1.3.0 (MIT); the conformance fixtures in `conformance/upstream/` are OpenUI's, unchanged, under its MIT licence.
+Built by Aswin Vinod. Uses [LVGL](https://github.com/lvgl/lvgl) 9.2.2 (MIT) and [OpenUI](https://github.com/thesysdev/openui)'s `@openuidev/lang-core` 1.3.0 (MIT); the conformance fixtures in `conformance/upstream/` are OpenUI's, unchanged, under its MIT licence. The standard library's component signatures, groups, prompt rules and the example programs in `examples/standard/` come from `@openuidev/react-ui` 0.20.3 (MIT, Thesys Inc.; [host/standard/LICENSE.upstream](host/standard/LICENSE.upstream)).

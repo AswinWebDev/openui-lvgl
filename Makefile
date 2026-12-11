@@ -22,7 +22,7 @@ LVGL_OBJ := $(patsubst $(LVGL)/%.c,$(BUILD)/lvgl/%.o,$(LVGL_SRC))
 OUI_SRC := src/openui_lvgl.c src/oui_widgets.c
 OUI_HDR := include/openui_lvgl.h src/oui_internal.h config/lv_conf.h
 
-.PHONY: all deps check-deps sim test test-c test-js conformance bench asan fuzz size proof check clean help
+.PHONY: all deps check-deps sim test test-c test-js conformance bench asan fuzz size proof check clean help web web-serve cmake-check
 
 all: $(BUILD)/oui-sim $(BUILD)/test-device ## Build the simulator and the C tests
 
@@ -47,7 +47,7 @@ $(BUILD)/lvgl/%.o: $(LVGL)/%.c config/lv_conf.h
 $(BUILD)/liblvgl.a: $(LVGL_OBJ)
 	@test -n "$(LVGL_OBJ)" || { echo 'LVGL missing: run make deps'; exit 1; }
 	@rm -f $@
-	@ar rcs $@ $^
+	@$(AR) rcs $@ $^
 
 $(BUILD)/oui/%.o: src/%.c $(OUI_HDR)
 	@mkdir -p $(@D)
@@ -55,7 +55,7 @@ $(BUILD)/oui/%.o: src/%.c $(OUI_HDR)
 
 $(BUILD)/liboui.a: $(patsubst src/%.c,$(BUILD)/oui/%.o,$(OUI_SRC))
 	@rm -f $@
-	ar rcs $@ $^
+	$(AR) rcs $@ $^
 
 $(BUILD)/oui-sim: sim/oui_sim.c examples/device_host.c examples/device_host.h $(BUILD)/liboui.a $(BUILD)/liblvgl.a
 	$(CC) $(OUI_CPPFLAGS) $(OUI_CFLAGS) -D_DARWIN_C_SOURCE sim/oui_sim.c examples/device_host.c \
@@ -69,6 +69,29 @@ $(BUILD)/fuzz-device: test/c/fuzz_device.c $(BUILD)/liboui.a $(BUILD)/liblvgl.a
 
 sim: check-deps $(BUILD)/oui-sim ## Start the interactive simulator at http://localhost:8080
 	node bin/openui-lvgl.mjs sim
+
+# The browser demo: the same device code compiled with Emscripten (emcc on the PATH).
+EMCC ?= emcc
+EMAR ?= emar
+WEB_FLAGS := -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createDevice -sENVIRONMENT=web,node \
+	-sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=16777216 -sSTACK_SIZE=262144 \
+	-sEXPORTED_FUNCTIONS=_main,_sim_start,_sim_input,_sim_step,_malloc,_free -sEXPORTED_RUNTIME_METHODS=HEAPU8
+
+web: check-deps ## Build the browser demo into build-web/site (needs Emscripten): device as WebAssembly, gateway in the page
+	@command -v $(EMCC) >/dev/null || { echo 'emcc not found: install Emscripten (brew install emscripten)'; exit 1; }
+	$(MAKE) BUILD=build-web CC=$(EMCC) AR=$(EMAR) OPT=-O2 build-web/liblvgl.a build-web/liboui.a
+	$(EMCC) $(OUI_CPPFLAGS) -O2 -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wno-unused-parameter \
+		sim/oui_sim.c examples/device_host.c build-web/liboui.a build-web/liblvgl.a $(WEB_FLAGS) -o build-web/oui-sim.mjs
+	node tools/build-web.mjs
+
+web-serve: ## Serve the built browser demo at http://localhost:8090, as a static host would
+	node tools/serve-static.mjs build-web/site --port 8090
+
+cmake-check: check-deps ## Build a CMake firmware project that uses this repository as a library, and run it
+	@command -v cmake >/dev/null || { echo 'cmake not found'; exit 1; }
+	cmake -S tools/cmake-consumer -B build/cmake-consumer -DCMAKE_BUILD_TYPE=Release >/dev/null
+	cmake --build build/cmake-consumer -j4 >/dev/null
+	build/cmake-consumer/firmware | grep -q '^ACK 1$$' && echo 'PASS: CMake consumer built, handshake and batch acknowledged'
 
 check: test conformance asan ## Everything a reviewer should run: tests, conformance, sanitizer build
 

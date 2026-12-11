@@ -644,7 +644,8 @@ static void apply_disabled(oui_node_t *n, bool off)
 static int op_set(oui_ui_t *ui, oui_tok_t *t, int nt)
 {
     uint32_t id;
-    if(nt < 4 || !tok_u16(&t[1], 1, &id) || t[2].quoted) return OUI_E_SYNTAX;
+    /* A list property may be empty (SET id labels): kinds check their own value counts. */
+    if(nt < 3 || !tok_u16(&t[1], 1, &id) || t[2].quoted) return OUI_E_SYNTAX;
     oui_node_t *n = node_by_id(ui, id);
     if(!n) return OUI_E_ID;
     const char *prop = t[2].s;
@@ -745,6 +746,9 @@ static void send_ready(oui_ui_t *ui)
     ob_int(&o, lv_obj_get_content_height(ui->cfg.parent));
     ob_str(&o, " seq=");
     ob_uint(&o, ui->seq);
+    static const char *const charsets[] = {"ascii", "latin1", "utf8"};
+    ob_str(&o, " charset=");
+    ob_str(&o, charsets[ui->cfg.charset]);
     ob_str(&o, " kinds=");
     for(int k = 0; k < oui_kind_count; k++) {
         if(k) ob_str(&o, ",");
@@ -916,7 +920,7 @@ size_t oui_feed(oui_ui_t *ui, const void *data, size_t len)
 oui_ui_t *oui_create(const oui_config_t *cfg)
 {
     if(!cfg || !cfg->parent || cfg->max_nodes == 0 || cfg->max_depth == 0 || cfg->max_text < 16 ||
-       cfg->max_line < 64 || cfg->max_options == 0 || cfg->max_options > 64)
+       cfg->max_line < 64 || cfg->max_options == 0 || cfg->max_options > 64 || cfg->charset > OUI_CHARSET_UTF8)
         return NULL;
     oui_ui_t *ui = lv_malloc_zeroed(sizeof(*ui));
     if(!ui) return NULL;

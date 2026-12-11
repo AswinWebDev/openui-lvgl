@@ -8,15 +8,15 @@ const encoder = new TextEncoder();
 /** UTF-8 byte length of a string. */
 export const byteLength = (s) => encoder.encode(s).length;
 
-/** Cut a string to at most `max` UTF-8 bytes on a character boundary, marking the cut with "…". */
-export function truncateUtf8(s, max) {
+/** Cut a string to at most `max` UTF-8 bytes on a character boundary, marking the cut with an ellipsis. */
+export function truncateUtf8(s, max, ellipsis = "…") {
   if (byteLength(s) <= max) return s;
-  const ellipsis = "…"; // 3 bytes
+  const mark = byteLength(ellipsis);
   let out = "";
   let used = 0;
   for (const ch of s) {
     const n = byteLength(ch);
-    if (used + n + 3 > max) break;
+    if (used + n + mark > max) break;
     out += ch;
     used += n;
   }
@@ -151,7 +151,7 @@ export function decodeDeviceLine(line) {
       if (eq < 0) continue;
       const key = tok.s.slice(0, eq);
       const val = tok.s.slice(eq + 1);
-      info[key] = key === "kinds" ? val.split(",") : Number(val);
+      info[key] = key === "kinds" ? val.split(",") : key === "charset" ? val : Number(val);
     }
     return info;
   }

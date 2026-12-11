@@ -21,20 +21,25 @@ import { createGateway } from "../host/gateway.mjs";
 import { chunkers } from "../host/replay.mjs";
 import { spawnSimulator } from "../host/sim.mjs";
 import { createRecorder } from "../examples/recording-timer/recorder.mjs";
+import { standardLibrary } from "../host/standard/index.mjs";
 
 process.env.OPENUI_TELEMETRY_DISABLED = "1";
 const args = process.argv.slice(2);
 const opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d);
 const jsonOut = opt("--json", "reports/bench.json");
 const mdOut = opt("--md", "reports/BENCHMARKS.md");
-const PROGRAMS = ["studio-light", "recording-timer"];
+// Panel programs (examples/<id>/program.oui, LVGL panel library) and the largest official
+// example of the standard OpenUI library (examples/standard/<name>.oui).
+const PROGRAMS = ["studio-light", "recording-timer", "standard/05-kpi-and-product-cards"];
+const sourceOf = (id) =>
+  readFileSync(new URL(id.startsWith("standard/") ? `../examples/${id}.oui` : `../examples/${id}/program.oui`, import.meta.url), "utf8");
 const MODES = ["char", "irregular", "statement"];
 const INTERACTIVE = new Set(["slider", "knob", "switch", "check", "input", "select", "list", "button"]);
 
 const strip = (nodes) => nodes.map(({ focused: _f, children, ...r }) => (children ? { ...r, children: strip(children) } : r));
 
 async function measure(programId, mode) {
-  const text = readFileSync(new URL(`../examples/${programId}/program.oui`, import.meta.url), "utf8");
+  const text = sourceOf(programId);
   const { transport, sim } = spawnSimulator();
   const recorder = createRecorder();
   let charsSent = 0;
@@ -43,6 +48,7 @@ async function measure(programId, mode) {
   const gw = createGateway({
     transport,
     tools: recorder.tools,
+    library: programId.startsWith("standard/") ? standardLibrary : undefined,
     onWire: (w) => {
       if (w.dir !== "out" || !w.line.startsWith("NEW ")) return;
       if (firstWidgetChars == null) firstWidgetChars = charsSent;

@@ -12,11 +12,12 @@ const run = (script, args) =>
 
 const usage = `usage: openui-lvgl <command>
   sim [--port 8080] [--width 480 --height 320]   interactive simulator in the browser
-  replay <file.oui> [--mode char|irregular|statement|whole] [--snap out.ppm]
+  replay <file.oui> [--mode char|irregular|statement|whole] [--library lvgl|standard] [--snap out.ppm]
                                                  stream a program into a headless device and print its widget tree
+                                                 (the library is detected from the component names unless given)
   conformance                                    OpenUI 1.0 fixtures (program, native mount, native interaction)
   bench                                          streaming measurements
-  prompt                                         print the system prompt for the default LVGL library`;
+  prompt [--library lvgl|standard]               print the system prompt for a model writing for the device`;
 
 switch (cmd) {
   case "sim":
@@ -29,8 +30,10 @@ switch (cmd) {
     process.exitCode = await run("bench/stream-bench.mjs", rest);
     break;
   case "prompt": {
+    const lib = rest.includes("--library") ? rest[rest.indexOf("--library") + 1] : "lvgl";
     const { lvglPrompt } = await import("../host/library.mjs");
-    console.log(lvglPrompt());
+    const { standardPrompt } = await import("../host/standard/index.mjs");
+    console.log(lib === "standard" ? standardPrompt() : lvglPrompt());
     break;
   }
   case "replay": {
@@ -40,11 +43,13 @@ switch (cmd) {
       process.exit(2);
     }
     const opt = (n, d) => (rest.includes(n) ? rest[rest.indexOf(n) + 1] : d);
-    const { createGateway, spawnSimulator, replay } = await import("../host/index.mjs");
+    const { createGateway, spawnSimulator, replay, detectLibrary, LIBRARIES } = await import("../host/index.mjs");
+    const source = readFileSync(file, "utf8");
+    const library = LIBRARIES[opt("--library", detectLibrary(source))] ?? LIBRARIES.lvgl;
     const { transport, sim } = spawnSimulator();
-    const gw = createGateway({ transport, onAction: (e) => console.error("action", JSON.stringify(e)), onError: (e) => e.length && console.error("errors", JSON.stringify(e)) });
+    const gw = createGateway({ transport, library, onAction: (e) => console.error("action", JSON.stringify(e)), onError: (e) => e.length && console.error("errors", JSON.stringify(e)) });
     await gw.connect();
-    await replay(gw, readFileSync(file, "utf8"), { mode: opt("--mode", "statement") });
+    await replay(gw, source, { mode: opt("--mode", "statement") });
     await gw.settled();
     sim.tick(50);
     console.log(JSON.stringify(await sim.dump(), null, 2));

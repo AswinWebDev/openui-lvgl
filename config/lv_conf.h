@@ -70,13 +70,14 @@
 #define LV_USE_SPINNER 1
 #define LV_USE_KEYBOARD 1
 #define LV_USE_BUTTONMATRIX 1
+#define LV_USE_CHART 1
+#define LV_USE_TABLE 1
 #define LV_USE_FLEX 1
 
 /* Widgets the renderer does not use. */
 #define LV_USE_ANIMIMG 0
 #define LV_USE_CALENDAR 0
 #define LV_USE_CANVAS 0
-#define LV_USE_CHART 0
 #define LV_USE_IMAGEBUTTON 0
 #define LV_USE_MENU 0
 #define LV_USE_MSGBOX 0
@@ -84,7 +85,6 @@
 #define LV_USE_SCALE 0
 #define LV_USE_SPAN 0
 #define LV_USE_SPINBOX 0
-#define LV_USE_TABLE 0
 #define LV_USE_TABVIEW 0
 #define LV_USE_TILEVIEW 0
 #define LV_USE_WIN 0

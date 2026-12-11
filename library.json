@@ -1,0 +1,19 @@
+{
+  "name": "openui-lvgl",
+  "version": "0.3.0",
+  "description": "Native LVGL 9 renderer for streamed OpenUI Lang: the device side of OpenUI for LVGL (bounded line protocol, 20 widget kinds).",
+  "keywords": ["lvgl", "openui", "generative-ui", "display", "gui"],
+  "license": "MIT",
+  "authors": [{ "name": "Aswin Vinod" }],
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": [{ "owner": "lvgl", "name": "lvgl", "version": "~9.2.2" }],
+  "build": {
+    "srcFilter": ["-<*>", "+<src/*.c>"],
+    "includeDir": "include",
+    "flags": ["-Isrc"]
+  },
+  "export": {
+    "include": ["include", "src", "CMakeLists.txt", "library.json", "LICENSE", "README.md", "PROTOCOL.md"]
+  }
+}

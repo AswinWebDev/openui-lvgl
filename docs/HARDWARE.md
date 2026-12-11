@@ -4,12 +4,13 @@
 
 | Check | Desktop simulator (macOS arm64, this repo) | Physical board |
 | --- | --- | --- |
-| Device tests (`make test-c`), 104 checks | Pass, also under ASan + UBSan | Not run |
+| Device tests (`make test-c`), 148 checks | Pass, also under ASan + UBSan | Not run |
 | Protocol fuzzer (`make asan`, `make fuzz`) | Pass, 20 000 (sanitized) and 50 000 iterations | Not run |
 | Conformance L1N native mount, 58 cases | Pass | Not run |
 | Conformance L2 native interaction, 12 cases | Pass | Not run |
-| Native integration tests (streaming, programs, model adapter), 12 | Pass | Not run |
-| Cross-compile for Cortex-M4F (`make size`) | 20.3 KiB code, 0 static RAM, compiled with clang `--target=thumbv7em-none-eabihf -Os` | Compile only: not linked, flashed or run |
+| Native integration tests (streaming, programs, standard library, model adapter, WebAssembly equivalence), 23 | Pass | Not run |
+| The renderer as a CMake library in a firmware-shaped project (`make cmake-check`) | Builds, handshakes, acknowledges a batch | Not run |
+| Cross-compile for Cortex-M4F (`make size`) | 25.4 KiB code, 0 static RAM, no libc calls, compiled with clang `--target=thumbv7em-none-eabihf -Os` | Compile only: not linked, flashed or run |
 
 No microcontroller has run this code yet, and no timing or memory figure here was measured on one. The simulator is a faithful model of the device side: it compiles the same `src/` files against the same LVGL 9.2.2 build and `config/lv_conf.h` (RGB565, LVGL's own bounded heap, a 40-line partial render buffer as on a microcontroller), and it receives the protocol byte for byte as a UART would deliver it. What it cannot show is the speed of a real SPI display, a slower CPU, or a specific driver's behaviour.
 
@@ -27,8 +28,8 @@ The device never parses OpenUI Lang, so the expression evaluator, the model conn
 
 ## Porting checklist
 
-1. **LVGL 9.2.x** with a display and input driver for your board. Start from `config/lv_conf.h`; the renderer needs `LV_USE_FLEX`, the widgets listed there, and Montserrat 12/14/16/20/28 (drop sizes you do not use and adjust `text_style` in `src/oui_widgets.c`).
-2. **Heap.** Budget `oui_create()`'s reservation (18.7 KiB with the defaults on Cortex-M; 116 bytes per widget slot, so 64 slots save 7.4 KiB) plus the widgets themselves. The example panels peaked at 54.2 KiB (studio light) and 55.2 KiB (recording timer) of LVGL heap at 480×320, including LVGL's screen, theme and the host's preview strip; size `LV_MEM_SIZE` with headroom, as LVGL 9.2 does not check every allocation.
+1. **LVGL 9.2.x** with a display and input driver for your board. Add the renderer with CMake (`add_subdirectory`, verified by `make cmake-check`), as an ESP-IDF component (`idf_component.yml`) or as a PlatformIO library (`library.json`); the last two are not built here. Start from `config/lv_conf.h`; the renderer needs `LV_USE_FLEX`, the widgets listed there (including `LV_USE_CHART` and `LV_USE_TABLE` for the data widgets), and Montserrat 12/14/16/20/28 (drop sizes you do not use and adjust `text_style` in `src/oui_widgets.c`). If your fonts cover more than ASCII, set `cfg.charset` to `OUI_CHARSET_LATIN1` or `OUI_CHARSET_UTF8` so the gateway stops simplifying text.
+2. **Heap.** Budget `oui_create()`'s reservation (18.7 KiB with the defaults on Cortex-M; 116 bytes per widget slot, so 64 slots save 7.4 KiB) plus the widgets themselves. The example panels peaked at 54.4 KiB (studio light) and 55.5 KiB (recording timer) of LVGL heap at 480×320, and the largest official standard-library example (61 widgets) at 65.9 KiB, including LVGL's screen, theme and the host's preview strip; size `LV_MEM_SIZE` with headroom, as LVGL 9.2 does not check every allocation.
 3. **Transport.** Feed whatever bytes arrive to `oui_feed()` from the thread that runs `lv_timer_handler()`; lines may be split across calls. Write each line from the `send` callback followed by `\n`. 921 600 baud UART is comfortable: the studio panel is about 1.1 KB of protocol for a whole-statement stream.
 4. **Input.** Put your keypad or encoder in an `lv_group_t` and pass it as `cfg.group`; the renderer keeps OpenUI widgets first in the focus order, in tree order. For touch-only boards with text inputs, pass an `lv_keyboard` as `cfg.keyboard`.
 5. **Main loop.** `oui_feed()` → `lv_timer_handler()` → `oui_poll()`. Never call `oui_feed()` from an LVGL event or from the `send`/`on_event` callbacks; such a call is refused.

@@ -1,6 +1,6 @@
 # One-minute demo script
 
-Record the simulator (`make sim`, browser full screen, about 1440 px wide so the source, the device and the log sit side by side). Settings before recording: program **Studio light**, chunking **one character**, speed **60 chars/s**. Keep the mouse visible. Captions are on-screen text; the voice-over is optional and fits in the time.
+Record the simulator (`make sim`, or the browser demo from `make web-serve` or its public link; browser full screen, about 1440 px wide so the source, the device and the log sit side by side). Settings before recording: program **Studio light**, chunking **one character**, speed **60 chars/s**. Keep the mouse visible. Captions are on-screen text; the voice-over is optional and fits in the time.
 
 | Time | On screen | Action | Caption / voice-over |
 | --- | --- | --- | --- |
@@ -10,7 +10,11 @@ Record the simulator (`make sim`, browser full screen, about 1440 px wide so the
 | 0:25–0:33 | The colour-temperature slider, the switch and the Scenes card arrive below | Keep pressing **→** | "New widgets arrive around it. Same widget, same focus, same value." |
 | 0:33–0:41 | — | Press **Unplug gateway**, press **←** a few times, then **Replug** | "Unplug the gateway: the panel keeps driving the light. Replug: nothing I did is lost." |
 | 0:41–0:47 | Fill-light card merges in | Press **Apply edit** | "Edit mode merges a patch; existing controls keep their state." |
-| 0:47–0:55 | Recording timer streams; press Start; REC tag and elapsed time; press Save with an empty name, then type one | Choose **Recording timer**, **Stream**, click **Start**, **Save take**, type, **Save take** | "A different program, the same renderer: polling queries, mutations and form validation." |
-| 0:55–1:00 | Terminal: `make check` summary, or the COVERAGE.md table | — | "All OpenUI 1.0 fixtures pass, including clicks and typing replayed as native input. Simulator tested; a board is next." |
+| 0:47–0:55 | Greenhouse streams: title, tabs, a two-series line chart, the fan slider, vent switches; then the Watering tab shows a native table | Choose **Greenhouse (standard library)**, chunking **irregular**, speed 200, **Stream**; click the **Watering** tab on the device | "The standard OpenUI component library, all 82 components: charts, tables and tabs, drawn with LVGL's own widgets. Tabs switch on the device." |
+| 0:55–1:00 | End card: the live demo link over the browser demo, then the `make check` summary | — | "All OpenUI 1.0 fixtures pass, including clicks and typing replayed as native input. Try it yourself: this runs in your browser, link below." |
+
+Optional, if time allows (a 75-second cut): before the greenhouse, show the **Recording timer** (Start, REC, Save with an empty name, type a name, Save) for queries, mutations and form validation.
+
+Optional live model shot: start the simulator with your own key (`OPENUI_LVGL_MODEL_URL=https://api.deepseek.com/v1 OPENUI_LVGL_MODEL=deepseek-chat OPENUI_LVGL_API_KEY=... make sim`), choose **Standard OpenUI** next to the prompt box and ask for, say, "a greenhouse panel with fan speed, a temperature chart and a watering schedule". Use this shot only if it was recorded live, and caption it "live model" only then. Never show the key on screen.
 
 Do not show or say that it runs on a physical board, or that a live model was used, unless that has been done and recorded.

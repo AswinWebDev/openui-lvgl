@@ -10,6 +10,7 @@ import { deflateSync } from "node:zlib";
 import { createGateway } from "../host/gateway.mjs";
 import { spawnSimulator } from "../host/sim.mjs";
 import { createRecorder } from "../examples/recording-timer/recorder.mjs";
+import { standardLibrary } from "../host/standard/index.mjs";
 
 process.env.OPENUI_TELEMETRY_DISABLED = "1";
 const out = process.argv[2] ?? "docs/images";
@@ -128,3 +129,30 @@ await scenario(
   },
   { tools: createRecorder().tools },
 );
+
+// 5-9. The standard OpenUI library on the same device: a panel written with it, and the official examples.
+const standard = (file) => readFileSync(new URL(`../examples/standard/${file}.oui`, import.meta.url), "utf8");
+const STD = { library: standardLibrary };
+await scenario("greenhouse-climate", async ({ gw, settle }) => {
+  gw.load(program("greenhouse"));
+  await settle();
+}, STD);
+await scenario("greenhouse-watering", async ({ gw, sim, settle }) => {
+  gw.load(program("greenhouse"));
+  await settle();
+  sim.key("next"); // the second tab button
+  sim.key("enter");
+  sim.tick(40);
+}, STD);
+await scenario("standard-kpi-cards", async ({ gw, settle }) => {
+  gw.load(standard("05-kpi-and-product-cards"));
+  await settle();
+}, STD);
+await scenario("standard-bar-chart", async ({ gw, settle }) => {
+  gw.load(standard("02-bar-chart"));
+  await settle();
+}, STD);
+await scenario("standard-form", async ({ gw, settle }) => {
+  gw.load(standard("03-form-with-validation"));
+  await settle();
+}, STD);

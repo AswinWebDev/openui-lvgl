@@ -24,12 +24,16 @@
 #include "openui_lvgl.h"
 
 #include <errno.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#else
+#include <poll.h>
 #include <unistd.h>
+#endif
 
 #define DRAW_LINES 40
 #define STRIP_W 112
@@ -46,10 +50,17 @@ static lv_group_t *group;
 static lv_obj_t *mount;
 static bool linked = true;
 
-static struct {
+/* Pointer samples wait in a queue so that LVGL reads every press and release,
+ * even when a quick tap delivers both between two input polls (a touch
+ * controller latches a tap the same way). Moves while the state is unchanged
+ * replace the queued sample, so dragging never fills the queue. */
+typedef struct {
     int32_t x, y;
     bool pressed;
-} pointer;
+} pointer_sample_t;
+#define PTRQ 64
+static pointer_sample_t pointer, ptrq[PTRQ];
+static int ptrq_head, ptrq_len;
 
 #define KEYQ 512
 typedef struct {
@@ -155,9 +166,30 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px)
 static void pointer_read(lv_indev_t *indev, lv_indev_data_t *data)
 {
     (void)indev;
+    if(ptrq_len) {
+        pointer = ptrq[ptrq_head];
+        ptrq_head = (ptrq_head + 1) % PTRQ;
+        ptrq_len--;
+        data->continue_reading = ptrq_len > 0;
+    }
     data->point.x = pointer.x;
     data->point.y = pointer.y;
     data->state = pointer.pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+static void push_pointer(int32_t x, int32_t y, bool pressed)
+{
+    pointer_sample_t *last = ptrq_len ? &ptrq[(ptrq_head + ptrq_len - 1) % PTRQ] : NULL;
+    if(last && last->pressed == pressed) {
+        last->x = x;
+        last->y = y;
+        return;
+    }
+    if(ptrq_len == PTRQ) { /* full: drop the oldest sample, keep the newest */
+        ptrq_head = (ptrq_head + 1) % PTRQ;
+        ptrq_len--;
+    }
+    ptrq[(ptrq_head + ptrq_len++) % PTRQ] = (pointer_sample_t){x, y, pressed};
 }
 
 static void keypad_read(lv_indev_t *indev, lv_indev_data_t *data)
@@ -177,12 +209,34 @@ static void keypad_read(lv_indev_t *indev, lv_indev_data_t *data)
     }
 }
 
+/* Encoder button changes wait in a queue for the same reason as pointer samples. */
+#define ENCQ 16
+static bool encq[ENCQ];
+static int encq_head, encq_len;
+
 static void encoder_read(lv_indev_t *indev, lv_indev_data_t *data)
 {
     (void)indev;
     data->enc_diff = (int16_t)enc_diff;
     enc_diff = 0;
+    if(encq_len) {
+        enc_pressed = encq[encq_head];
+        encq_head = (encq_head + 1) % ENCQ;
+        encq_len--;
+        data->continue_reading = encq_len > 0;
+    }
     data->state = enc_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+static void push_encoder_button(bool pressed)
+{
+    bool last = encq_len ? encq[(encq_head + encq_len - 1) % ENCQ] : enc_pressed;
+    if(last == pressed) return;
+    if(encq_len == ENCQ) {
+        encq_head = (encq_head + 1) % ENCQ;
+        encq_len--;
+    }
+    encq[(encq_head + encq_len++) % ENCQ] = pressed;
 }
 
 static void push_key(uint32_t key)
@@ -306,11 +360,11 @@ static void cmd_stats(void)
     lv_mem_monitor_t mon;
     lv_mem_monitor(&mon);
     const oui_stats_t *s = oui_get_stats(ui);
-    printf("!stats {\"heap_total\":%zu,\"heap_used\":%zu,\"heap_max\":%zu,\"heap_frag\":%u,"
+    printf("!stats {\"heap_pool\":%u,\"heap_total\":%zu,\"heap_used\":%zu,\"heap_max\":%zu,\"heap_frag\":%u,"
            "\"nodes\":%u,\"peak_nodes\":%u,\"lines\":%u,\"bytes\":%u,\"ops\":%u,\"rejected\":%u,"
            "\"overlong\":%u,\"events\":%u,\"stale_values\":%u,\"batches\":%u,\"reentrant\":%u,"
            "\"flushes\":%u,\"frames\":%u,\"render_ms\":%.3f,\"draw_buf_bytes\":%d,\"width\":%d,\"height\":%d}\n",
-           mon.total_size, mon.total_size - mon.free_size, mon.max_used, mon.frag_pct, s->nodes, s->peak_nodes,
+           (unsigned)LV_MEM_SIZE, mon.total_size, mon.total_size - mon.free_size, mon.max_used, mon.frag_pct, s->nodes, s->peak_nodes,
            s->lines, s->bytes, s->ops, s->rejected, s->overlong, s->events, s->stale_values, s->batches,
            s->reentrant, flush_count, frame_count, (double)render_ns / 1e6, W * DRAW_LINES * 2, W, H);
 }
@@ -333,11 +387,7 @@ static void command(char *line)
     if(strcmp(cmd, "tick") == 0) advance((uint32_t)atoi(arg));
     else if(strcmp(cmd, "ptr") == 0) {
         int x, y, p;
-        if(sscanf(arg, "%d %d %d", &x, &y, &p) == 3) {
-            pointer.x = x;
-            pointer.y = y;
-            pointer.pressed = p != 0;
-        }
+        if(sscanf(arg, "%d %d %d", &x, &y, &p) == 3) push_pointer(x, y, p != 0);
     }
     else if(strcmp(cmd, "key") == 0) {
         char name[24] = "";
@@ -351,7 +401,7 @@ static void command(char *line)
         for(size_t i = 0; t && t[i];) push_key(utf8_next(t, &i));
     }
     else if(strcmp(cmd, "enc") == 0) enc_diff += atoi(arg);
-    else if(strcmp(cmd, "encbtn") == 0) enc_pressed = atoi(arg) != 0;
+    else if(strcmp(cmd, "encbtn") == 0) push_encoder_button(atoi(arg) != 0);
     else if(strcmp(cmd, "find") == 0) cmd_find(arg);
     else if(strcmp(cmd, "focus") == 0) {
         const char *k = oui_focused_key(ui);
@@ -379,7 +429,11 @@ static void command(char *line)
         device_host_set_link(linked);
     }
     else if(strcmp(cmd, "sync") == 0) printf("!synced %s\n", arg);
-    else if(strcmp(cmd, "quit") == 0) exit(0);
+    else if(strcmp(cmd, "quit") == 0) {
+#ifndef __EMSCRIPTEN__
+        exit(0); /* in a browser the page owns the device's lifetime */
+#endif
+    }
     else printf("!error unknown command %s\n", cmd);
     fflush(stdout);
 }
@@ -454,26 +508,9 @@ static void setup_screen(void)
     lv_obj_set_scroll_dir(mount, LV_DIR_VER);
 }
 
-int main(int argc, char **argv)
+/* Set up LVGL, the display, the input devices, the host strip and the renderer. */
+static int sim_setup(int nodes)
 {
-    int nodes = 128;
-    for(int i = 1; i < argc; i++) {
-        if(!strcmp(argv[i], "--width") && i + 1 < argc) W = atoi(argv[++i]);
-        else if(!strcmp(argv[i], "--height") && i + 1 < argc) H = atoi(argv[++i]);
-        else if(!strcmp(argv[i], "--nodes") && i + 1 < argc) nodes = atoi(argv[++i]);
-        else if(!strcmp(argv[i], "--realtime")) realtime = true;
-        else if(!strcmp(argv[i], "--keyboard")) keyboard_on = true;
-        else {
-            fprintf(stderr, "usage: %s [--width N] [--height N] [--nodes N] [--realtime] [--keyboard]\n", argv[0]);
-            return 2;
-        }
-    }
-    if(W < 160 || H < 120 || W > 1280 || H > 800 || nodes < 1 || nodes > 1024) {
-        fprintf(stderr, "screen or node count out of range\n");
-        return 2;
-    }
-    setvbuf(stdout, NULL, _IOFBF, 1 << 16);
-
     lv_init();
     lv_log_register_print_cb(log_cb);
     fb = calloc((size_t)W * H, 2);
@@ -520,9 +557,82 @@ int main(int argc, char **argv)
         return 1;
     }
     lv_timer_handler();
+    return 0;
+}
+
+/* One real-time step: advance LVGL's clock to the wall clock, run it, send input changes. */
+static uint64_t last_ns;
+static void realtime_step(void)
+{
+    uint64_t t = now_ns();
+    uint32_t ms = (uint32_t)((t - last_ns) / 1000000ull);
+    if(ms) {
+        lv_tick_inc(ms);
+        last_ns += (uint64_t)ms * 1000000ull;
+    }
+    uint64_t t0 = now_ns();
+    lv_timer_handler();
+    render_ns += now_ns() - t0;
+    oui_poll(ui);
+}
+
+static bool size_ok(int nodes)
+{
+    return W >= 160 && H >= 120 && W <= 1280 && H <= 800 && nodes >= 1 && nodes <= 1024;
+}
+
+#ifdef __EMSCRIPTEN__
+/* The browser build: the page calls these instead of running main's loop. Output still goes
+ * to stdout, one line per printf; the page hands it to the same driver as the native process. */
+EMSCRIPTEN_KEEPALIVE int sim_start(int w, int h, int nodes)
+{
+    W = w;
+    H = h;
+    realtime = true;
+    if(!size_ok(nodes)) return 2;
+    int rc = sim_setup(nodes);
+    last_ns = now_ns();
+    fflush(stdout);
+    return rc;
+}
+
+EMSCRIPTEN_KEEPALIVE void sim_input(const char *buf, int n)
+{
+    handle_input(buf, (size_t)n);
+    fflush(stdout);
+}
+
+EMSCRIPTEN_KEEPALIVE void sim_step(void)
+{
+    realtime_step();
+    fflush(stdout);
+}
+
+int main(void) { return 0; }
+#else
+int main(int argc, char **argv)
+{
+    int nodes = 128;
+    for(int i = 1; i < argc; i++) {
+        if(!strcmp(argv[i], "--width") && i + 1 < argc) W = atoi(argv[++i]);
+        else if(!strcmp(argv[i], "--height") && i + 1 < argc) H = atoi(argv[++i]);
+        else if(!strcmp(argv[i], "--nodes") && i + 1 < argc) nodes = atoi(argv[++i]);
+        else if(!strcmp(argv[i], "--realtime")) realtime = true;
+        else if(!strcmp(argv[i], "--keyboard")) keyboard_on = true;
+        else {
+            fprintf(stderr, "usage: %s [--width N] [--height N] [--nodes N] [--realtime] [--keyboard]\n", argv[0]);
+            return 2;
+        }
+    }
+    if(!size_ok(nodes)) {
+        fprintf(stderr, "screen or node count out of range\n");
+        return 2;
+    }
+    setvbuf(stdout, NULL, _IOFBF, 1 << 16);
+    if(sim_setup(nodes)) return 1;
 
     char buf[4096];
-    uint64_t last = now_ns();
+    last_ns = now_ns();
     for(;;) {
         int timeout = realtime ? 5 : -1;
         struct pollfd pfd = {STDIN_FILENO, POLLIN, 0};
@@ -532,20 +642,10 @@ int main(int argc, char **argv)
             if(n <= 0) break; /* gateway closed the pipe */
             handle_input(buf, (size_t)n);
         }
-        if(realtime) {
-            uint64_t t = now_ns();
-            uint32_t ms = (uint32_t)((t - last) / 1000000ull);
-            if(ms) {
-                lv_tick_inc(ms);
-                last += (uint64_t)ms * 1000000ull;
-            }
-            uint64_t t0 = now_ns();
-            lv_timer_handler();
-            render_ns += now_ns() - t0;
-            oui_poll(ui);
-        }
+        if(realtime) realtime_step();
         fflush(stdout);
     }
     oui_destroy(ui);
     return 0;
 }
+#endif

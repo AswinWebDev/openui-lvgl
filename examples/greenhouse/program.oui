@@ -1,0 +1,13 @@
+root = Stack([title, tabs])
+title = TextContent("Greenhouse", "large-heavy")
+tabs = Tabs([climate, water])
+climate = TabItem("climate", "Climate", [chart, fan, vents])
+chart = LineChart(hours, [Series("Temp °C", temps), Series("Humidity %", humidity)])
+hours = ["6h", "9h", "12h", "15h", "18h"]
+temps = [18, 22, 27, 29, 24]
+humidity = [70, 62, 51, 48, 58]
+fan = Slider("fan", "discrete", 0, 10, 1, [4], "Fan speed", {}, $fan)
+vents = SwitchGroup("vents", [SwitchItem("North vent", "", "north"), SwitchItem("Roof vent", "", "roof", true)], "clear", $vents)
+water = TabItem("water", "Watering", [schedule, Buttons([waterNow])])
+schedule = Table([Col("Zone", ["Tomatoes", "Herbs", "Seedlings"]), Col("Time", ["06:00", "07:30", "every 2 h"]), Col("Litres", [12, 3, 1.5])])
+waterNow = Button("Water now", @ToAssistant("Water all zones now", {fan: $fan, vents: $vents}), "primary")

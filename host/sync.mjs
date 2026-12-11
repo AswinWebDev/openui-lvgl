@@ -17,7 +17,7 @@ import { valueTokens, word } from "./protocol.mjs";
 const COMMON_DEFAULTS = { grow: 0, disabled: false, hidden: false };
 
 /** Props sent as bare keywords rather than quoted strings. */
-const WORD_PROPS = new Set(["dir", "style", "align", "cross", "variant", "mode", "color"]);
+const WORD_PROPS = new Set(["dir", "style", "align", "cross", "variant", "mode", "color", "type"]);
 
 /** The wire form of a prop value; also the mirror's comparison key. */
 export function propToken(prop, v) {
@@ -114,6 +114,12 @@ export class DeviceMirror {
             m.props.set(prop, token);
             ops.push({ op: "SET", id: m.id, prop, value: v, token });
           }
+        }
+        // A per-item prop no longer wanted (a dropped table row r5, chart series s2) is
+        // forgotten, so that it is sent again if it comes back.
+        for (const prop of m.props.keys()) {
+          if (d.props[prop] === undefined && !(prop in COMMON_DEFAULTS) && !(prop in (DEVICE_DEFAULTS[d.kind] ?? {})) && prop !== "key")
+            m.props.delete(prop);
         }
         if (d.value) {
           const token = valueToken(d.value);

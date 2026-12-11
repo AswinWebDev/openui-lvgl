@@ -42,6 +42,9 @@ button:disabled { opacity: .45; cursor: default; }
 @keyframes blink { 50% { opacity: 0; } }
 .model { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line); }
 .model textarea { flex: 1; resize: vertical; }
+.model-side { display: flex; flex-direction: column; gap: 6px; }
+textarea.custom { border: 0; border-radius: 0; resize: none; background: #0f1217; color: var(--text); min-height: 160px; outline: none; }
+textarea.custom:focus { box-shadow: inset 0 0 0 1px var(--accent); }
 .hidden { display: none !important; }
 .device-panel { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
 .bezel { padding: 14px; background: linear-gradient(#20252d, #15181e); border-radius: 18px; border: 1px solid #2e3540; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
@@ -67,3 +70,18 @@ kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width
 .entry .type { color: var(--accent); font-weight: 600; }
 .entry pre { margin: 4px 0 0; font: 11px/1.4 var(--mono); color: var(--dim); white-space: pre-wrap; }
 @media (max-width: 1300px) { main { grid-template-columns: 1fr; height: auto; } canvas#screen { width: min(960px, 100%); } }
+/* Phones: the device screen fits the width, the header wraps, the device panel comes first. */
+@media (max-width: 700px) {
+  header { flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+  .brand .dim { display: block; font-size: 12px; font-weight: 400; }
+  .badges { flex-wrap: wrap; gap: 4px; }
+  .badge { font-size: 11px; padding: 1px 8px; white-space: nowrap; }
+  main { padding: 8px; gap: 10px; }
+  .device-panel { order: -1; }
+  .bezel { padding: 6px; border-radius: 12px; width: 100%; box-sizing: border-box; }
+  canvas#screen { width: 100%; min-width: 0; }
+  .inputs { flex-direction: column; align-items: stretch; gap: 6px; }
+  .hint { display: none; }
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .source { max-height: 220px; }
+}

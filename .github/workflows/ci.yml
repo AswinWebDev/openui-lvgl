@@ -14,6 +14,8 @@ jobs:
         run: make -j4
       - name: Tests, conformance, sanitizer build
         run: make check
+      - name: The renderer as a CMake library in a firmware-shaped project
+        run: make cmake-check
       - name: Streaming measurements
         run: make bench
       - uses: actions/upload-artifact@v4

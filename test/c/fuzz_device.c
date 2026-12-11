@@ -48,13 +48,18 @@ static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *p)
 }
 
 static const char *const kinds[] = {"box", "text", "button", "slider", "knob", "switch", "check", "input", "select",
-                                    "list", "progress", "led", "spinner", "metric", "diag", "divider", "bogus", ""};
+                                    "list", "progress", "led", "spinner", "metric", "diag", "divider", "chart", "pie",
+                                    "table", "tabs", "bogus", ""};
 static const char *const props[] = {"key", "text", "label", "variant", "dir", "gap", "pad", "align", "cross", "style",
                                     "title", "wrap", "scroll", "range", "unit", "value", "placeholder", "mode",
-                                    "maxlen", "error", "opts", "on", "color", "hidden", "disabled", "grow", "nope"};
+                                    "maxlen", "error", "opts", "on", "color", "hidden", "disabled", "grow", "type",
+                                    "points", "s0", "s1", "s3", "s4", "nseries", "labels", "legend", "height",
+                                    "slices", "donut", "cols", "rows", "r0", "r1", "r63", "r64", "titles", "selected",
+                                    "nope"};
 static const char *const words[] = {"row", "column", "card", "plain", "title", "body", "caption", "metric", "danger",
                                     "password", "number", "multiline", "center", "between", "red", "#ff8800", "1",
-                                    "0", "-5", "40", "100000", "-2147483648", "2147483648", "x", "tag"};
+                                    "0", "-5", "40", "100000", "-2147483648", "2147483648", "2147483647", "x", "tag",
+                                    "none", "bar", "line", "area", "64", "65"};
 
 static void rand_string(char *out, size_t cap)
 {

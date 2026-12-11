@@ -7,8 +7,23 @@ let W = 480, H = 320;
 let source = { text: "", sent: 0, state: "idle", program: null };
 let programs = [];
 
-const post = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-const input = (m) => post("/input", m);
+// The page talks to a backend: the Node simulator server (events over SSE, commands
+// over POST) or, in the static web demo, a session running in this page with the
+// device compiled to WebAssembly (sim/web/local.mjs sets window.ouiBackend).
+const backend =
+  window.ouiBackend ??
+  (() => {
+    const events = new EventSource("/events");
+    return {
+      addEventListener: (type, cb) => events.addEventListener(type, cb),
+      post: (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+    };
+  })();
+const post = (path, body) => backend.post(path, body);
+// Input goes out one request at a time, so the device sees presses, moves and
+// releases in the order they happened (parallel requests can overtake each other).
+let inputChain = Promise.resolve();
+const input = (m) => (inputChain = inputChain.then(() => post("/input", m)).catch(() => {}));
 const control = (m) => post("/control", m);
 
 // ─── Frames ───
@@ -45,7 +60,8 @@ function renderSource() {
     `<span class="got">${esc(got.slice(0, pendingAt))}</span><span class="pending">${esc(got.slice(pendingAt))}</span>` +
     (state === "streaming" ? '<span class="caret"></span>' : "") +
     `<span class="rest">${esc(rest)}</span>`;
-  $("sourceStat").textContent = text ? `${sent} / ${text.length} chars` : "";
+  const lib = source.library === "standard" ? "standard OpenUI library" : "LVGL panel library";
+  $("sourceStat").textContent = text ? `${lib} · ${sent} / ${text.length} chars` : "";
   const fb = $("feedBadge");
   const label = { idle: "idle", streaming: kind === "model" ? "LIVE MODEL · streaming" : `REPLAY · throttled ${source.cps} chars/s`, done: "stream ended", cancelled: "feed cut", edited: "edited (merge)" };
   fb.textContent = label[state] ?? state;
@@ -54,6 +70,9 @@ function renderSource() {
   lb.textContent = source.unplugged ? "gateway unplugged" : "gateway linked";
   lb.className = "badge " + (source.unplugged ? "bad" : "ok");
   $("unplug").textContent = source.unplugged ? "⏏ Replug gateway" : "⏏ Unplug gateway";
+  $("unplug").title = source.unplugged
+    ? "Reconnect the gateway: the device reports its values, then receives what it missed"
+    : "Drop the gateway link; the device keeps running";
   $("unplug").classList.toggle("on", !!source.unplugged);
   $("cut").disabled = state !== "streaming";
   $("edit").disabled = !source.edit || state === "streaming";
@@ -101,7 +120,7 @@ function renderMetrics(m) {
     [ms(g.firstInteractiveMs), "first usable control"],
     [`${g.ops} / ${kb(g.bytes)}`, "ops / bytes sent"],
     [`${d.nodes} / ${d.peak_nodes}`, "widgets now / peak"],
-    [`${kb(d.heap_used)} / ${kb(d.heap_max)}`, `LVGL heap now / peak (of ${kb(d.heap_total)})`],
+    [`${kb(d.heap_used)} / ${kb(d.heap_max)}`, `LVGL heap now / peak (of ${kb(d.heap_pool ?? d.heap_total)} pool)`],
     [m.inputToEventMs == null ? "—" : m.inputToEventMs + " ms", "last input → device event"],
     [`${h.brightness}% · ${h.kelvin} K`, h.power ? "key light (firmware state)" : "key light OFF"],
     [`${d.events} / ${d.rejected}`, "device events / rejected ops"],
@@ -111,7 +130,7 @@ function renderMetrics(m) {
 
 // ─── Events from the server ───
 
-const es = new EventSource("/events");
+const es = backend;
 es.addEventListener("init", (e) => {
   const m = JSON.parse(e.data);
   W = m.screen.w;
@@ -119,7 +138,12 @@ es.addEventListener("init", (e) => {
   canvas.width = W;
   canvas.height = H;
   programs = m.programs;
-  $("program").innerHTML = programs.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join("");
+  const groups = [...new Set(programs.map((p) => p.group ?? "Programs"))];
+  $("program").innerHTML =
+    groups
+      .map((g) => `<optgroup label="${esc(g)}">${programs.filter((p) => (p.group ?? "Programs") === g).map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join("")}</optgroup>`)
+      .join("") + '<optgroup label="Your own"><option value="custom">Your own program…</option></optgroup>';
+  showEditor();
   $("modelBox").classList.toggle("hidden", !m.model);
   $("deviceBadge").textContent = m.device ? `LVGL device ${W}×${H} · ${m.device.nodes} nodes · protocol v${m.device.version}` : "device";
 });
@@ -127,6 +151,7 @@ es.addEventListener("frame", (e) => drawFrame(JSON.parse(e.data)));
 es.addEventListener("source", (e) => {
   Object.assign(source, JSON.parse(e.data));
   renderSource();
+  showEditor();
 });
 es.addEventListener("metrics", (e) => renderMetrics(JSON.parse(e.data)));
 es.addEventListener("wire", (e) => appendWire(JSON.parse(e.data)));
@@ -134,10 +159,12 @@ es.addEventListener("action", (e) => {
   const a = JSON.parse(e.data);
   logEntry($("events"), a.type, { message: a.humanFriendlyMessage, params: a.params, formName: a.formName, formState: a.formState });
 });
+let errorsShown = false;
 es.addEventListener("errors", (e) => {
   const list = JSON.parse(e.data);
   if (list.length) logEntry($("errors"), `${list.length} OpenUI error(s)`, list.map((x) => `${x.code} ${x.statementId ?? ""}: ${x.message}`).join("\n"));
-  else logEntry($("errors"), "errors cleared");
+  else if (errorsShown) logEntry($("errors"), "errors cleared");
+  errorsShown = list.length > 0;
 });
 es.addEventListener("log", (e) => {
   const l = JSON.parse(e.data);
@@ -147,14 +174,30 @@ es.addEventListener("log", (e) => {
 // ─── Controls ───
 
 $("cps").addEventListener("input", () => ($("cpsLabel").textContent = $("cps").value));
+// "Your own program": an editor in place of the source view until the stream starts.
+const custom = () => $("program").value === "custom";
+function showEditor() {
+  const editing = custom() && source.state !== "streaming";
+  $("custom").classList.toggle("hidden", !editing);
+  $("source").classList.toggle("hidden", editing);
+}
+$("program").addEventListener("change", () => {
+  showEditor();
+  if (custom()) $("custom").focus();
+});
 $("play").onclick = () => {
-  control({ cmd: "play", program: $("program").value, mode: $("mode").value, cps: Number($("cps").value) });
+  const m = { cmd: "play", program: $("program").value, mode: $("mode").value, cps: Number($("cps").value) };
+  if (custom()) {
+    if (!$("custom").value.trim()) return $("custom").focus();
+    m.text = $("custom").value;
+  }
+  control(m);
   canvas.focus();
 };
 $("cut").onclick = () => control({ cmd: "cut" });
 $("unplug").onclick = () => control({ cmd: "unplug", on: !source.unplugged });
 $("edit").onclick = () => control({ cmd: "edit" });
-$("ask").onclick = () => control({ cmd: "ask", prompt: $("prompt").value });
+$("ask").onclick = () => control({ cmd: "ask", prompt: $("prompt").value, library: $("modelLib").value });
 for (const t of document.querySelectorAll(".tab")) {
   t.onclick = () => {
     document.querySelectorAll(".tab, .log").forEach((x) => x.classList.remove("active"));
@@ -182,7 +225,7 @@ canvas.addEventListener("pointermove", (e) => {
   const p = devicePoint(e);
   if (!moveQueued)
     requestAnimationFrame(() => {
-      input({ type: "ptr", ...moveQueued, pressed: true });
+      if (moveQueued) input({ type: "ptr", ...moveQueued, pressed: true });
       moveQueued = null;
     });
   moveQueued = p;
@@ -190,6 +233,7 @@ canvas.addEventListener("pointermove", (e) => {
 const release = (e) => {
   if (!pressed) return;
   pressed = false;
+  moveQueued = null; // a move still waiting for its frame must not re-press after the release
   input({ type: "ptr", ...devicePoint(e), pressed: false });
 };
 canvas.addEventListener("pointerup", release);
@@ -203,6 +247,12 @@ canvas.addEventListener("keydown", (e) => {
   if (name) input({ type: "key", name });
   else if (e.key.length === 1) input({ type: "text", text: e.key });
   else return;
+  e.preventDefault();
+});
+// Pasted text goes to the focused text field as typed characters (the device's limits still apply).
+canvas.addEventListener("paste", (e) => {
+  const text = e.clipboardData?.getData("text/plain") ?? "";
+  for (let i = 0; i < text.length; i += 64) input({ type: "text", text: text.slice(i, i + 64) });
   e.preventDefault();
 });
 let wheelAcc = 0;

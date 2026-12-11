@@ -32,7 +32,7 @@ Reference implementations: encoder in `host/protocol.mjs` and `host/sync.mjs`, d
 
 | Line | Meaning |
 | --- | --- |
-| `READY 1 nodes=N depth=D text=T line=L opts=O w=W h=H seq=S kinds=k1,k2,...` | Limits and the widget kinds this firmware supports. `w`/`h` are the mount point's content size, `seq` the last event number. |
+| `READY 1 nodes=N depth=D text=T line=L opts=O w=W h=H seq=S charset=C kinds=k1,k2,...` | Limits and the widget kinds this firmware supports. `w`/`h` are the mount point's content size, `seq` the last event number, `charset` what the fonts can draw (`ascii`, `latin1` or `utf8`; absent means `ascii`). |
 | `ACK n` | Batch `n` has been applied. |
 | `EV seq id click` | A button was activated (pointer, keypad Enter or encoder push). |
 | `EV seq id change value` | An input changed: a number (scaled integer, see `range`), `0`/`1`, or a string. Changes are coalesced: at most one per input per `oui_poll()` call, and pending changes are always sent before a click. |
@@ -72,10 +72,12 @@ Each node remembers the sequence number of the last change event it sent. A `VAL
 
 Defaults (all set in `oui_config_t`): 128 nodes, depth 12, strings of 256 bytes, lines of 1024 bytes, 24 options. The device checks ids, parents (only `box` accepts children), depth (including a moved subtree's height), cycles (`MOVE` under its own subtree), kinds, properties, value types and ranges, string sizes and line length. A rejected operation changes nothing; every line leaves a valid tree. The gateway reads the limits from `READY` and never exceeds them: it cuts long text on a character boundary, caps options, and replaces what does not fit with a diagnostic widget.
 
+Fonts are a limit too. LVGL's built-in fonts draw ASCII, `°`, `•` and the `LV_SYMBOL_*` icons and show an empty box for anything else, while a model writes curly quotes, dashes, accented letters and emoji. The gateway fits display text to the announced `charset` before sending it: typography becomes its ASCII form (`–` to `-`, `…` to `...`), accents are dropped (`é` to `e`, kept with `latin1`), common icons and emoji become LVGL symbols (`✓` to `LV_SYMBOL_OK`, `⚠` to `LV_SYMBOL_WARNING`), decorative emoji with no symbol are left out, and any other character becomes `?` so the loss stays visible. Option keys and input values are not changed, so what the user picks or types reaches the program as written. Firmware that ships fuller fonts sets `oui_config_t.charset` to `OUI_CHARSET_LATIN1` or `OUI_CHARSET_UTF8`.
+
 ## Example
 
     > HELLO 1
-    < READY 1 nodes=128 depth=12 text=256 line=1024 opts=24 w=348 h=300 seq=0 kinds=box,text,button,slider,...
+    < READY 1 nodes=128 depth=12 text=256 line=1024 opts=24 w=348 h=300 seq=0 charset=ascii kinds=box,text,button,slider,...
     > BEGIN 1
     > RESET
     > STREAM streaming

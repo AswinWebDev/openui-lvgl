@@ -1263,6 +1263,484 @@ static int no_props(oui_node_t *n, const char *prop, oui_tok_t *v, int nv)
 }
 
 /* ------------------------------------------------------------------ */
+/* Data display: chart, pie, table                                     */
+/* ------------------------------------------------------------------ */
+
+#define SERIES_MAX 4
+#define POINTS_MAX 64
+#define SLICES_MAX 8
+#define TABLE_COLS_MAX 8
+#define TABLE_ROWS_MAX 64
+
+static const lv_palette_t series_palette[] = {LV_PALETTE_BLUE,   LV_PALETTE_ORANGE, LV_PALETTE_GREEN,
+                                              LV_PALETTE_PURPLE, LV_PALETTE_RED,    LV_PALETTE_TEAL,
+                                              LV_PALETTE_AMBER,  LV_PALETTE_PINK};
+
+static lv_color_t series_color(uint32_t i) { return lv_palette_main(series_palette[i % SLICES_MAX]); }
+
+/* A small swatch and a label: one legend entry. */
+static void legend_entry(lv_obj_t *row, lv_color_t c, const char *text)
+{
+    lv_obj_t *e = flex_box(row, LV_FLEX_FLOW_ROW, 4);
+    if(!e) return;
+    lv_obj_set_size(e, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_align(e, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *sw = lv_obj_create(e);
+    plain(sw);
+    lv_obj_set_size(sw, 10, 10);
+    lv_obj_set_style_radius(sw, 2, 0);
+    lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(sw, c, 0);
+    lv_obj_t *l = new_label(e, &lv_font_montserrat_12);
+    lv_label_set_text(l, text);
+}
+
+/* Value tokens: integers, or the word none for a missing point. */
+static bool tok_point(const oui_tok_t *t, int32_t *out)
+{
+    if(oui_tok_is(t, "none")) {
+        *out = LV_CHART_POINT_NONE;
+        return true;
+    }
+    return oui_tok_int(t, out) && *out != LV_CHART_POINT_NONE;
+}
+
+static const char *const chart_types[] = {"line", "bar", "area", NULL};
+
+static lv_chart_series_t *chart_series(lv_obj_t *chart, uint32_t index)
+{
+    lv_chart_series_t *s = lv_chart_get_series_next(chart, NULL);
+    for(uint32_t i = 0; s && i < index; i++) s = lv_chart_get_series_next(chart, s);
+    return s;
+}
+
+static uint32_t chart_series_count(lv_obj_t *chart)
+{
+    uint32_t c = 0;
+    for(lv_chart_series_t *s = lv_chart_get_series_next(chart, NULL); s; s = lv_chart_get_series_next(chart, s)) c++;
+    return c;
+}
+
+static void chart_create(oui_node_t *n, lv_obj_t *parent)
+{
+    lv_obj_t *o = flex_box(parent, LV_FLEX_FLOW_COLUMN, 4);
+    if(!o) return;
+    n->label = flex_box(o, LV_FLEX_FLOW_ROW_WRAP, 10); /* legend */
+    lv_obj_add_flag(n->label, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t *c = lv_chart_create(o);
+    lv_obj_set_size(c, LV_PCT(100), 120);
+    lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_pad_all(c, 6, 0);
+    lv_obj_set_style_size(c, 0, 0, LV_PART_INDICATOR); /* no point markers on lines */
+    lv_obj_set_style_line_width(c, 2, LV_PART_ITEMS);
+    lv_obj_set_style_pad_column(c, 2, 0); /* between bars of a group */
+    lv_chart_set_div_line_count(c, 4, 0);
+    lv_chart_set_point_count(c, 0);
+    n->focus = c; /* holds the data; not focusable */
+    n->aux = flex_box(o, LV_FLEX_FLOW_ROW, 0); /* x labels */
+    n->obj = o;
+}
+
+static void chart_labels(oui_node_t *n, oui_tok_t *v, int nv)
+{
+    lv_obj_clean(n->aux);
+    bool bar = lv_chart_get_type(n->focus) == LV_CHART_TYPE_BAR;
+    lv_obj_set_style_flex_main_place(n->aux, bar ? LV_FLEX_ALIGN_START : LV_FLEX_ALIGN_SPACE_BETWEEN, 0);
+    int every = nv > 8 ? (nv + 7) / 8 : 1; /* at most 8 readable labels */
+    for(int i = 0; i < nv; i++) {
+        bool shown = i % every == 0 || (!bar && i == nv - 1);
+        if(!bar && !shown) continue;
+        lv_obj_t *l = new_label(n->aux, &lv_font_montserrat_12);
+        lv_obj_set_style_text_color(l, muted_color(), 0);
+        lv_label_set_text(l, shown ? v[i].s : "");
+        if(bar) { /* one equal slot per bar group, text centered under it */
+            lv_obj_set_flex_grow(l, 1);
+            lv_obj_set_width(l, 1);
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+            lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
+        }
+    }
+}
+
+static int chart_set(oui_node_t *n, const char *prop, oui_tok_t *v, int nv)
+{
+    lv_obj_t *c = n->focus;
+    int32_t i, a, b;
+    if(strcmp(prop, "type") == 0) {
+        int t = nv == 1 ? word_index(v, chart_types) : -1;
+        if(t < 0) return OUI_E_VALUE;
+        lv_chart_set_type(c, t == 1 ? LV_CHART_TYPE_BAR : LV_CHART_TYPE_LINE);
+        lv_obj_set_style_line_width(c, t == 2 ? 3 : 2, LV_PART_ITEMS);
+        n->variant = (uint8_t)t;
+        return OUI_OK;
+    }
+    if(strcmp(prop, "points") == 0) {
+        if(nv != 1 || !oui_tok_int(v, &i) || i < 0 || i > POINTS_MAX) return OUI_E_VALUE;
+        lv_chart_set_point_count(c, (uint32_t)i);
+        return OUI_OK;
+    }
+    if(strcmp(prop, "range") == 0) { /* min max of the value axis, scaled like the values */
+        if(nv != 2 || !oui_tok_int(&v[0], &a) || !oui_tok_int(&v[1], &b) || b <= a) return OUI_E_VALUE;
+        lv_chart_set_range(c, LV_CHART_AXIS_PRIMARY_Y, a, b);
+        return OUI_OK;
+    }
+    if(prop[0] == 's' && prop[1] >= '0' && prop[1] < '0' + SERIES_MAX && prop[2] == '\0') {
+        /* s0..s3: one value per point (or none), series added in order */
+        i = prop[1] - '0';
+        uint32_t have = chart_series_count(c);
+        if((uint32_t)i > have) return OUI_E_VALUE;
+        if((uint32_t)nv > lv_chart_get_point_count(c)) return OUI_E_VALUE;
+        for(int k = 0; k < nv; k++)
+            if(!tok_point(&v[k], &a)) return OUI_E_VALUE;
+        lv_chart_series_t *s = (uint32_t)i == have ? lv_chart_add_series(c, series_color((uint32_t)i), LV_CHART_AXIS_PRIMARY_Y)
+                                                 : chart_series(c, (uint32_t)i);
+        if(!s) return OUI_E_MEMORY;
+        lv_chart_set_all_value(c, s, LV_CHART_POINT_NONE);
+        for(int k = 0; k < nv; k++) {
+            tok_point(&v[k], &a);
+            lv_chart_set_value_by_id(c, s, (uint32_t)k, a);
+        }
+        lv_chart_refresh(c);
+        return OUI_OK;
+    }
+    if(strcmp(prop, "nseries") == 0) { /* drop series beyond this count */
+        if(nv != 1 || !oui_tok_int(v, &i) || i < 0 || i > SERIES_MAX) return OUI_E_VALUE;
+        for(uint32_t have = chart_series_count(c); have > (uint32_t)i; have--)
+            lv_chart_remove_series(c, chart_series(c, have - 1));
+        return OUI_OK;
+    }
+    if(strcmp(prop, "labels") == 0) {
+        for(int k = 0; k < nv; k++)
+            if(!v[k].quoted) return OUI_E_VALUE;
+        if(nv > POINTS_MAX) return OUI_E_VALUE;
+        chart_labels(n, v, nv);
+        return OUI_OK;
+    }
+    if(strcmp(prop, "legend") == 0) {
+        if(nv > SERIES_MAX) return OUI_E_VALUE;
+        for(int k = 0; k < nv; k++)
+            if(!v[k].quoted) return OUI_E_VALUE;
+        lv_obj_clean(n->label);
+        for(int k = 0; k < nv; k++) legend_entry(n->label, series_color((uint32_t)k), v[k].s);
+        if(nv) lv_obj_remove_flag(n->label, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(n->label, LV_OBJ_FLAG_HIDDEN);
+        return OUI_OK;
+    }
+    if(strcmp(prop, "height") == 0) {
+        if(nv != 1 || !oui_tok_int(v, &i) || i < 40 || i > 400) return OUI_E_VALUE;
+        lv_obj_set_height(c, i);
+        return OUI_OK;
+    }
+    return OUI_E_PROP;
+}
+
+static void chart_dump(oui_node_t *n, oui_writer_t *w)
+{
+    lv_obj_t *c = n->focus;
+    w_text(w, "type", chart_types[n->variant]);
+    uint32_t pts = lv_chart_get_point_count(c);
+    w_num(w, "points", (int32_t)pts);
+    oui_w_key(w, "series");
+    oui_w_raw(w, "[");
+    uint32_t si = 0;
+    for(lv_chart_series_t *s = lv_chart_get_series_next(c, NULL); s; s = lv_chart_get_series_next(c, s), si++) {
+        oui_w_raw(w, si ? ",[" : "[");
+        int32_t *y = lv_chart_get_y_array(c, s);
+        for(uint32_t k = 0; k < pts; k++) {
+            if(k) oui_w_raw(w, ",");
+            if(y[k] == LV_CHART_POINT_NONE) oui_w_raw(w, "null");
+            else oui_w_int(w, y[k]);
+        }
+        oui_w_raw(w, "]");
+    }
+    oui_w_raw(w, "]");
+}
+
+/* pie: up to 8 slices drawn as arcs, with a legend of shares. */
+static void pie_create(oui_node_t *n, lv_obj_t *parent)
+{
+    lv_obj_t *o = flex_box(parent, LV_FLEX_FLOW_ROW, 12);
+    if(!o) return;
+    lv_obj_set_flex_align(o, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *pie = lv_obj_create(o);
+    plain(pie);
+    lv_obj_set_size(pie, 96, 96);
+    n->focus = pie;
+    n->aux = flex_box(o, LV_FLEX_FLOW_COLUMN, 2); /* legend */
+    lv_obj_set_flex_grow(n->aux, 1);
+    lv_obj_set_width(n->aux, 1);
+    n->obj = o;
+}
+
+static int pie_set(oui_node_t *n, const char *prop, oui_tok_t *v, int nv)
+{
+    bool b;
+    if(strcmp(prop, "donut") == 0) {
+        if(nv != 1 || !oui_tok_bool(v, &b)) return OUI_E_VALUE;
+        n->variant = b;
+        uint32_t cnt = lv_obj_get_child_count(n->focus);
+        for(uint32_t i = 0; i < cnt; i++)
+            lv_obj_set_style_arc_width(lv_obj_get_child(n->focus, (int32_t)i), b ? 16 : 48, LV_PART_INDICATOR);
+        return OUI_OK;
+    }
+    if(strcmp(prop, "slices") == 0) { /* label value label value ...: values >= 0, scaled alike */
+        if(nv % 2 || nv / 2 > SLICES_MAX) return OUI_E_VALUE;
+        int64_t total = 0;
+        int32_t x;
+        for(int k = 0; k < nv; k += 2) {
+            if(!v[k].quoted || !oui_tok_int(&v[k + 1], &x) || x < 0) return OUI_E_VALUE;
+            total += x;
+        }
+        lv_obj_clean(n->focus);
+        lv_obj_clean(n->aux);
+        int32_t start = 0;
+        int64_t sum = 0;
+        for(int k = 0; k < nv; k += 2) {
+            oui_tok_int(&v[k + 1], &x);
+            sum += x;
+            int32_t end = total ? (int32_t)(sum * 360 / total) : 0;
+            lv_color_t c = series_color((uint32_t)k / 2);
+            if(end > start) {
+                lv_obj_t *a = lv_arc_create(n->focus);
+                lv_obj_set_size(a, LV_PCT(100), LV_PCT(100));
+                lv_obj_set_style_pad_all(a, 0, 0);
+                lv_obj_remove_style(a, NULL, LV_PART_KNOB);
+                lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_set_style_arc_opa(a, LV_OPA_TRANSP, LV_PART_MAIN);
+                lv_obj_set_style_arc_rounded(a, false, LV_PART_INDICATOR);
+                lv_obj_set_style_arc_width(a, n->variant ? 16 : 48, LV_PART_INDICATOR);
+                lv_obj_set_style_arc_color(a, c, LV_PART_INDICATOR);
+                lv_arc_set_rotation(a, 270);
+                lv_arc_set_bg_angles(a, 0, 360);
+                lv_arc_set_angles(a, start, end);
+            }
+            char buf[64];
+            int pct = total ? (int)((x * 1000 / total + 5) / 10) : 0;
+            lv_snprintf(buf, sizeof(buf), "%s  %d%%", v[k].s, pct);
+            legend_entry(n->aux, c, buf);
+            start = end;
+        }
+        n->nopts = (uint8_t)(nv / 2);
+        return OUI_OK;
+    }
+    return OUI_E_PROP;
+}
+
+static void pie_dump(oui_node_t *n, oui_writer_t *w)
+{
+    w_num(w, "slices", n->nopts);
+    w_bool(w, "donut", n->variant != 0);
+}
+
+/* table: lv_table, header in row 0, rows set one at a time. */
+static void table_fit(lv_obj_t *t)
+{
+    uint32_t cols = lv_table_get_column_count(t);
+    int32_t w = lv_obj_get_content_width(t);
+    if(cols && w > 0)
+        for(uint32_t c = 0; c < cols; c++) lv_table_set_column_width(t, c, w / (int32_t)cols);
+}
+
+static void table_size_cb(lv_event_t *e) { table_fit(lv_event_get_target(e)); }
+
+static void table_draw_cb(lv_event_t *e)
+{
+    lv_draw_task_t *task = lv_event_get_draw_task(e);
+    lv_draw_dsc_base_t *base = lv_draw_task_get_draw_dsc(task);
+    if(base->part != LV_PART_ITEMS) return;
+    if(base->id1 == 0) { /* header row */
+        lv_draw_fill_dsc_t *f = lv_draw_task_get_fill_dsc(task);
+        if(f) {
+            f->color = lv_color_mix(lv_palette_main(LV_PALETTE_BLUE), f->color, LV_OPA_20);
+            f->opa = LV_OPA_COVER;
+        }
+        lv_draw_label_dsc_t *l = lv_draw_task_get_label_dsc(task);
+        if(l) l->color = lv_palette_darken(LV_PALETTE_BLUE, 2);
+    }
+    else if(base->id1 % 2 == 0) { /* zebra rows */
+        lv_draw_fill_dsc_t *f = lv_draw_task_get_fill_dsc(task);
+        if(f) {
+            f->color = lv_color_mix(lv_palette_main(LV_PALETTE_GREY), f->color, LV_OPA_10);
+            f->opa = LV_OPA_COVER;
+        }
+    }
+}
+
+static void table_create(oui_node_t *n, lv_obj_t *parent)
+{
+    lv_obj_t *t = lv_table_create(parent);
+    if(!t) return;
+    lv_obj_set_style_text_font(t, &lv_font_montserrat_12, LV_PART_ITEMS);
+    lv_obj_set_style_pad_all(t, 4, LV_PART_ITEMS);
+    lv_obj_set_style_pad_all(t, 0, 0);
+    lv_obj_set_height(t, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_height(t, 220, 0);
+    lv_table_set_column_count(t, 1);
+    lv_table_set_row_count(t, 0);
+    lv_obj_add_flag(t, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);
+    lv_obj_add_event_cb(t, table_draw_cb, LV_EVENT_DRAW_TASK_ADDED, NULL);
+    lv_obj_add_event_cb(t, table_size_cb, LV_EVENT_SIZE_CHANGED, NULL);
+    n->obj = n->focus = t;
+}
+
+static int table_set(oui_node_t *n, const char *prop, oui_tok_t *v, int nv)
+{
+    lv_obj_t *t = n->focus;
+    int32_t i;
+    if(strcmp(prop, "cols") == 0) {
+        if(nv != 1 || !oui_tok_int(v, &i) || i < 1 || i > TABLE_COLS_MAX) return OUI_E_VALUE;
+        lv_table_set_column_count(t, (uint32_t)i);
+        table_fit(t);
+        return OUI_OK;
+    }
+    if(strcmp(prop, "rows") == 0) { /* keep this many rows, header included */
+        if(nv != 1 || !oui_tok_int(v, &i) || i < 0 || i > TABLE_ROWS_MAX) return OUI_E_VALUE;
+        if((uint32_t)i < lv_table_get_row_count(t)) lv_table_set_row_count(t, (uint32_t)i);
+        return OUI_OK;
+    }
+    if(prop[0] == 'r' && prop[1] >= '0' && prop[1] <= '9') { /* r0..r63: one string per column, r0 the header */
+        int32_t r = 0;
+        const char *d = prop + 1;
+        for(; *d >= '0' && *d <= '9' && r < TABLE_ROWS_MAX; d++) r = r * 10 + (*d - '0');
+        if(*d || r >= TABLE_ROWS_MAX || (prop[1] == '0' && prop[2])) return OUI_E_PROP;
+        uint32_t cols = lv_table_get_column_count(t);
+        if((uint32_t)r > lv_table_get_row_count(t) || (uint32_t)nv > cols) return OUI_E_VALUE;
+        for(int k = 0; k < nv; k++)
+            if(!v[k].quoted) return OUI_E_VALUE;
+        if((uint32_t)r == lv_table_get_row_count(t)) lv_table_set_row_count(t, (uint32_t)r + 1);
+        for(uint32_t c = 0; c < cols; c++) lv_table_set_cell_value(t, (uint32_t)r, c, (int)c < nv ? v[c].s : "");
+        return OUI_OK;
+    }
+    return OUI_E_PROP;
+}
+
+static void table_dump(oui_node_t *n, oui_writer_t *w)
+{
+    lv_obj_t *t = n->focus;
+    uint32_t rows = lv_table_get_row_count(t), cols = lv_table_get_column_count(t);
+    w_num(w, "cols", (int32_t)cols);
+    oui_w_key(w, "cells");
+    oui_w_raw(w, "[");
+    for(uint32_t r = 0; r < rows; r++) {
+        oui_w_raw(w, r ? ",[" : "[");
+        for(uint32_t c = 0; c < cols; c++) {
+            if(c) oui_w_raw(w, ",");
+            const char *s = lv_table_get_cell_value(t, r, c);
+            oui_w_str(w, s ? s : "");
+        }
+        oui_w_raw(w, "]");
+    }
+    oui_w_raw(w, "]");
+}
+
+/* ------------------------------------------------------------------ */
+/* tabs: a container whose children are pages, one shown at a time    */
+/* ------------------------------------------------------------------ */
+
+/* Show the selected page only. Runs whenever a page is placed, moved or deleted. */
+static void tabs_apply(oui_node_t *n)
+{
+    uint32_t pages = lv_obj_get_child_count(n->content);
+    uint32_t tabs = lv_obj_get_child_count(n->label);
+    if(n->variant >= pages && pages) n->variant = (uint8_t)(pages - 1);
+    for(uint32_t i = 0; i < pages; i++) {
+        lv_obj_t *p = lv_obj_get_child(n->content, (int32_t)i);
+        if(i == n->variant) lv_obj_remove_flag(p, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+    }
+    for(uint32_t i = 0; i < tabs; i++) {
+        lv_obj_t *b = lv_obj_get_child(n->label, (int32_t)i);
+        if(i == n->variant) lv_obj_add_state(b, LV_STATE_CHECKED);
+        else lv_obj_remove_state(b, LV_STATE_CHECKED);
+    }
+}
+
+static void tabs_pages_cb(lv_event_t *e) { tabs_apply(lv_event_get_user_data(e)); }
+
+static void tabs_click_cb(lv_event_t *e)
+{
+    oui_node_t *n = lv_event_get_user_data(e);
+    n->variant = (uint8_t)lv_obj_get_index(lv_event_get_target(e));
+    tabs_apply(n);
+}
+
+static void tabs_create(oui_node_t *n, lv_obj_t *parent)
+{
+    lv_obj_t *o = flex_box(parent, LV_FLEX_FLOW_COLUMN, 8);
+    if(!o) return;
+    n->label = flex_box(o, LV_FLEX_FLOW_ROW_WRAP, 4); /* tab buttons */
+    n->content = flex_box(o, LV_FLEX_FLOW_COLUMN, 8);
+    lv_obj_add_event_cb(n->content, tabs_pages_cb, LV_EVENT_CHILD_CHANGED, n);
+    n->obj = o;
+}
+
+static int tabs_set(oui_node_t *n, const char *prop, oui_tok_t *v, int nv)
+{
+    int32_t i;
+    if(strcmp(prop, "titles") == 0) {
+        if(nv > oui_cfg(n->ui)->max_options) return OUI_E_VALUE;
+        for(int k = 0; k < nv; k++)
+            if(!v[k].quoted) return OUI_E_VALUE;
+        /* Update the buttons in place: rebuilding them would move the keypad focus away
+         * every time a streamed TabItem adds a title. */
+        while((int)lv_obj_get_child_count(n->label) > nv) lv_obj_delete(lv_obj_get_child(n->label, -1));
+        for(int k = 0; k < nv; k++) {
+            lv_obj_t *have = lv_obj_get_child(n->label, k);
+            if(have) {
+                lv_label_set_text(lv_obj_get_child(have, 0), v[k].s);
+                continue;
+            }
+            lv_obj_t *b = lv_button_create(n->label);
+            lv_obj_set_style_pad_hor(b, 10, 0);
+            lv_obj_set_style_pad_ver(b, 6, 0);
+            lv_obj_set_style_shadow_width(b, 0, 0);
+            lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, muted_color(), 0);
+            lv_obj_set_style_text_color(b, muted_color(), 0);
+            lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_CHECKED);
+            lv_obj_set_style_bg_color(b, lv_palette_darken(LV_PALETTE_BLUE, 1), LV_STATE_CHECKED);
+            lv_obj_set_style_border_color(b, lv_palette_darken(LV_PALETTE_BLUE, 1), LV_STATE_CHECKED);
+            lv_obj_set_style_text_color(b, lv_color_white(), LV_STATE_CHECKED);
+            lv_obj_t *l = new_label(b, &lv_font_montserrat_12);
+            lv_label_set_text(l, v[k].s);
+            lv_obj_add_event_cb(b, tabs_click_cb, LV_EVENT_CLICKED, n);
+            add_to_group(n, b);
+        }
+        tabs_apply(n);
+        return OUI_OK;
+    }
+    if(strcmp(prop, "selected") == 0) {
+        if(nv != 1 || !oui_tok_int(v, &i) || i < 0 || i > 255) return OUI_E_VALUE;
+        n->variant = (uint8_t)i;
+        tabs_apply(n);
+        return OUI_OK;
+    }
+    return OUI_E_PROP;
+}
+
+static int tabs_focusables(oui_node_t *n, lv_obj_t **out, int cap)
+{
+    int c = 0;
+    uint32_t cnt = lv_obj_get_child_count(n->label);
+    for(uint32_t i = 0; i < cnt && c < cap; i++) out[c++] = lv_obj_get_child(n->label, (int32_t)i);
+    return c;
+}
+
+static void tabs_dump(oui_node_t *n, oui_writer_t *w)
+{
+    oui_w_key(w, "titles");
+    oui_w_raw(w, "[");
+    uint32_t cnt = lv_obj_get_child_count(n->label);
+    for(uint32_t i = 0; i < cnt; i++) {
+        if(i) oui_w_raw(w, ",");
+        oui_w_str(w, lv_label_get_text(lv_obj_get_child(lv_obj_get_child(n->label, (int32_t)i), 0)));
+    }
+    oui_w_raw(w, "]");
+    w_num(w, "selected", n->variant);
+}
+
+/* ------------------------------------------------------------------ */
 /* Kind table                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -1289,6 +1767,10 @@ const oui_kind_t oui_kinds[] = {
     {"metric", FILL, metric_create, metric_set, NULL, NULL, metric_dump, NULL, NULL},
     {"diag", FILL, diag_create, diag_set, NULL, NULL, diag_dump, NULL, NULL},
     {"divider", FILL, divider_create, no_props, NULL, NULL, NULL, NULL, NULL},
+    {"chart", FILL, chart_create, chart_set, NULL, NULL, chart_dump, NULL, NULL},
+    {"pie", FILL, pie_create, pie_set, NULL, NULL, pie_dump, NULL, NULL},
+    {"table", FILL, table_create, table_set, NULL, NULL, table_dump, NULL, NULL},
+    {"tabs", OUI_KIND_CONTAINER | FILL, tabs_create, tabs_set, NULL, NULL, tabs_dump, tabs_focusables, NULL},
 };
 
 const int oui_kind_count = (int)(sizeof(oui_kinds) / sizeof(oui_kinds[0]));

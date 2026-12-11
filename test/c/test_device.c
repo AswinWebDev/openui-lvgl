@@ -151,6 +151,7 @@ static void test_handshake(void)
     CHECK(nsent == 1 && strncmp(sent[0], "READY 1 nodes=128 depth=12 text=256 line=1024 opts=24", 52) == 0,
           "got [%s]", last_sent());
     CHECK(strstr(sent[0], "kinds=box,text,button,slider") != NULL, "kinds missing: [%s]", sent[0]);
+    CHECK(strstr(sent[0], " charset=ascii ") != NULL, "charset missing: [%s]", sent[0]);
     clear_sent();
     feed("PING 7\n");
     CHECK(strcmp(last_sent(), "PONG 7") == 0, "got [%s]", last_sent());
@@ -400,6 +401,71 @@ static void test_reentrancy(void)
     CHECK(oui_find_id(ui, 1) != NULL, "re-entrant RESET was applied");
 }
 
+/* Data kinds: chart, pie, table and tabs validate their values and draw native widgets. */
+static void test_data_kinds(void)
+{
+    feed("RESET\nNEW 1 0 0 chart\nSET 1 type bar\n");
+    expect_err("SET 1 s0 10 20", "value");           /* more values than points (1) */
+    expect_err("SET 1 points 3", NULL);
+    expect_err("SET 1 s1 1 2 3", "value");           /* series are added in order */
+    expect_err("SET 1 s0 10 none 30", NULL);
+    expect_err("SET 1 s0 10 x 30", "value");
+    expect_err("SET 1 s1 5 6", NULL);
+    expect_err("SET 1 s4 1", "prop");
+    expect_err("SET 1 range 5 5", "value");
+    expect_err("SET 1 range 0 40", NULL);
+    expect_err("SET 1 type pie", "value");
+    expect_err("SET 1 labels \"Oct\" \"Nov\" \"Dec\"", NULL);
+    expect_err("SET 1 labels", NULL);                /* an empty list is a value too */
+    expect_err("SET 1 legend \"A\" \"B\" \"C\" \"D\" \"E\"", "value");
+    expect_err("SET 1 legend \"A\" \"B\"", NULL);
+    const char *d = dump();
+    CHECK(strstr(d, "\"type\":\"bar\",\"points\":3,\"series\":[[10,null,30],[5,6,null]]") != NULL, "chart: %s", d);
+    expect_err("SET 1 nseries 1", NULL);
+    d = dump();
+    CHECK(strstr(d, "\"series\":[[10,null,30]]") != NULL, "nseries: %s", d);
+
+    feed("NEW 2 0 1 pie\n");
+    expect_err("SET 2 slices \"A\" 1 \"B\"", "value");
+    expect_err("SET 2 slices \"A\" -1", "value");
+    expect_err("SET 2 slices A 1", "value");
+    expect_err("SET 2 slices \"1\" 1 \"2\" 1 \"3\" 1 \"4\" 1 \"5\" 1 \"6\" 1 \"7\" 1 \"8\" 1 \"9\" 1", "value");
+    expect_err("SET 2 slices \"Low\" 5 \"Med\" 3 \"High\" 2", NULL);
+    expect_err("SET 2 slices \"None\" 0", NULL); /* an empty pie draws nothing, safely */
+    expect_err("SET 2 donut 1", NULL);
+
+    feed("NEW 3 0 2 table\n");
+    expect_err("SET 3 cols 9", "value");
+    expect_err("SET 3 cols 2", NULL);
+    expect_err("SET 3 r1 \"a\" \"b\"", "value");     /* rows are added in order */
+    expect_err("SET 3 r0 \"Name\" \"Year\"", NULL);
+    expect_err("SET 3 r1 \"Python\" \"1991\" \"x\"", "value");
+    expect_err("SET 3 r1 \"Python\" 1991", "value");
+    expect_err("SET 3 r1 \"Python\"", NULL);           /* missing cells are empty */
+    expect_err("SET 3 r01 \"x\"", "prop");
+    expect_err("SET 3 r64 \"x\"", "prop");
+    d = dump();
+    CHECK(strstr(d, "\"cols\":2,\"cells\":[[\"Name\",\"Year\"],[\"Python\",\"\"]]") != NULL, "table: %s", d);
+    expect_err("SET 3 rows 1", NULL);
+    d = dump();
+    CHECK(strstr(d, "\"cells\":[[\"Name\",\"Year\"]]") != NULL, "rows: %s", d);
+
+    feed("NEW 4 0 3 tabs\nSET 4 titles \"One\" \"Two\"\nNEW 5 4 0 text\nSET 5 text \"first\"\nNEW 6 4 1 text\n"
+         "SET 6 text \"second\"\n");
+    d = dump();
+    CHECK(strstr(d, "\"titles\":[\"One\",\"Two\"],\"selected\":0") != NULL, "tabs: %s", d);
+    CHECK(strstr(d, "\"text\":\"first\"}") != NULL && strstr(d, "\"text\":\"second\",\"hidden\":true") != NULL,
+          "only the first page shows: %s", d);
+    expect_err("SET 4 selected 1", NULL);
+    d = dump();
+    CHECK(strstr(d, "\"text\":\"first\",\"hidden\":true") != NULL, "first page hidden: %s", d);
+    feed("DEL 6\n");
+    d = dump();
+    CHECK(strstr(d, "\"text\":\"first\"}") != NULL, "the remaining page shows: %s", d);
+    expect_err("SET 4 titles One", "value");
+    feed("RESET\n");
+}
+
 /*
  * Build and RESET a 41-widget tree many times. After LVGL's own animations on
  * the host container (scrolling to a focused widget, scrollbar fades) finish,
@@ -415,12 +481,15 @@ static void test_memory_returns_to_baseline(void)
         feed("NEW 1 0 0 box\nSET 1 title \"T\"\nSET 1 style card\n");
         for(int i = 0; i < 40; i++) {
             char l[256];
-            static const char *const kinds[] = {"text", "button", "slider", "switch", "input", "select",
-                                                "list",  "progress", "metric", "led",   "knob",  "check"};
-            snprintf(l, sizeof(l), "NEW %d 1 %d %s\nSET %d label \"Item %d\"\n", 10 + i, i, kinds[i % 12], 10 + i, i);
+            static const char *const kinds[] = {"text", "button", "slider", "switch", "input", "select", "list",
+                                                "progress", "metric", "led", "knob", "check", "chart", "pie", "table", "tabs"};
+            snprintf(l, sizeof(l), "NEW %d 1 %d %s\nSET %d label \"Item %d\"\n", 10 + i, i, kinds[i % 16], 10 + i, i);
             feed(l);
         }
-        feed("SET 15 opts \"a\" \"A\" \"b\" \"B\"\nSET 16 opts \"a\" \"A\"\nSET 15 placeholder \"P\"\nVAL 14 \"txt\" 0\n");
+        feed("SET 15 opts \"a\" \"A\" \"b\" \"B\"\nSET 16 opts \"a\" \"A\"\nSET 15 placeholder \"P\"\nVAL 14 \"txt\" 0\n"
+             "SET 22 points 3\nSET 22 s0 1 2 3\nSET 22 labels \"a\" \"b\" \"c\"\nSET 22 legend \"x\" \"y\"\n"
+             "SET 23 slices \"a\" 1 \"b\" 2\nSET 24 cols 2\nSET 24 r0 \"h\" \"i\"\nSET 24 r1 \"j\" \"k\"\n"
+             "SET 25 titles \"p\" \"q\"\nNEW 99 25 0 text\n");
         run(50);
         feed("RESET\n");
         run(1000);
@@ -473,6 +542,7 @@ int main(void)
     test_click_order_and_inputs();
     test_limits();
     test_reentrancy();
+    test_data_kinds();
     test_memory_returns_to_baseline();
 
     oui_destroy(ui);
@@ -486,6 +556,9 @@ int main(void)
         oui_config_t bad;
         oui_config_init(&bad);
         CHECK(oui_create(&bad) == NULL, "config without parent accepted");
+        bad.parent = lv_screen_active();
+        bad.charset = (oui_charset_t)3;
+        CHECK(oui_create(&bad) == NULL, "unknown charset accepted");
     }
 
     printf("%s: %d checks, %d failures\n", failures ? "FAIL" : "PASS", checks, failures);

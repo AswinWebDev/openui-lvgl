@@ -54,6 +54,13 @@ typedef struct {
     const char *text;      /**< Text value (input text, selected option key, stream status). */
 } oui_event_t;
 
+/** What the device's fonts can draw. Announced in READY; the gateway maps text onto it. */
+typedef enum {
+    OUI_CHARSET_ASCII = 0,  /**< LVGL's built-in fonts: ASCII, the degree sign, the bullet, LV_SYMBOL_*. */
+    OUI_CHARSET_LATIN1 = 1, /**< As ASCII, plus U+00A0..U+00FF (accented letters and signs). */
+    OUI_CHARSET_UTF8 = 2,   /**< The firmware's fonts cover the text it expects: send it unchanged. */
+} oui_charset_t;
+
 /** Writes one line (without '\n') to the gateway. */
 typedef void (*oui_send_cb_t)(const char *line, size_t len, void *user);
 /** Local host hook: drive hardware here; runs even when the gateway is offline. */
@@ -71,6 +78,7 @@ typedef struct {
     uint16_t max_text;       /**< Maximum bytes of one decoded string. Default 256. */
     uint16_t max_line;       /**< Maximum bytes of one protocol line. Default 1024. */
     uint8_t max_options;     /**< Maximum options of a select or list. Default 24. */
+    oui_charset_t charset;   /**< Glyph coverage of the fonts. Default OUI_CHARSET_ASCII. */
 } oui_config_t;
 
 typedef struct {
