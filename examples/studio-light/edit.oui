@@ -1,0 +1,6 @@
+root = Stack([title, light, fill, scenes, status])
+fill = Card([fillLevel, fillOn], "Fill light")
+fillLevel = Slider("fill", 0, 100, 5, $fill, "Fill level", "%")
+fillOn = Switch("fill_on", "Fill output", $fillOn)
+$fill = 25
+$fillOn = false

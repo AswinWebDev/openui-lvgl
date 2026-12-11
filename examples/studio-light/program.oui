@@ -1,0 +1,14 @@
+$brightness = 40
+$kelvin = 4300
+$on = true
+$scene = ""
+root = Stack([title, light, scenes, status])
+title = Text("Studio light", "title")
+light = Card([brightness, warmth, power], "Key light")
+brightness = Slider("brightness", 0, 100, 1, $brightness, "Brightness", "%")
+warmth = Slider("warmth", 2700, 6500, 100, $kelvin, "Colour temperature", " K")
+power = Switch("power", "Output", $on)
+scenes = Card([scene, save], "Scenes")
+scene = Select("scene", [SelectItem("interview", "Interview"), SelectItem("product", "Product shot"), SelectItem("night", "Night exterior")], "Choose a scene", $scene)
+save = Button("Save scene", @ToAssistant("Save this scene", {brightness: $brightness, kelvin: $kelvin, scene: $scene}))
+status = Text($on ? "Output " + $brightness + "% at " + $kelvin + " K" : "Output off", "caption")

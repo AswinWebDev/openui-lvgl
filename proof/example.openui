@@ -1,0 +1,5 @@
+root = Stack([title, caption, brightness, later])
+title = TextContent("Studio light")
+caption = TextContent("Brightness")
+brightness = Slider(40)
+later = TextContent("Light panel ready")

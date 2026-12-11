@@ -1,0 +1,308 @@
+// Native widget descriptors: how an OpenUI component maps onto the device's
+// LVGL widget kinds. A library component carries one of these in its
+// `component` field (lang-core stores it opaquely, as React stores a renderer):
+//
+//   defineComponent({ name: "Slider", props, description, component: lvgl.slider() })
+//
+// Every factory reads the conventional prop names by default and accepts a
+// `map(props)` function to adapt a library that names its props differently.
+
+/** The device's widget kinds and the keyword values each enumerated prop accepts. */
+export const DEVICE = {
+  kinds: ["box", "text", "button", "slider", "knob", "switch", "check", "input", "select", "list",
+    "progress", "led", "spinner", "metric", "diag", "divider"],
+  words: {
+    dir: ["column", "row"],
+    style: ["plain", "card", "panel", "bar"],
+    align: ["start", "center", "end", "between", "around", "evenly"],
+    cross: ["start", "center", "end"],
+    textVariant: ["body", "title", "heading", "caption", "muted", "mono", "metric", "error", "success",
+      "warning", "tag"],
+    textAlign: ["left", "center", "right"],
+    buttonVariant: ["primary", "secondary", "danger", "success", "ghost"],
+    inputMode: ["text", "password", "number", "email", "multiline"],
+    colors: ["red", "pink", "purple", "indigo", "blue", "cyan", "teal", "green", "lime", "yellow", "amber",
+      "orange", "brown", "grey", "gray"],
+  },
+};
+
+/** Props a freshly created widget already has; the gateway does not send these. */
+export const DEVICE_DEFAULTS = {
+  box: { dir: "column", gap: 8, style: "plain", title: "", wrap: false, align: "start", cross: "start" },
+  text: { text: "", variant: "body", align: "left", color: "" },
+  button: { label: "", variant: "primary", disabled: false },
+  slider: { label: "", unit: "", range: [0, 100, 1, 0], disabled: false },
+  knob: { label: "", unit: "", range: [0, 100, 1, 0], disabled: false },
+  switch: { label: "", disabled: false },
+  check: { label: "", disabled: false },
+  input: { label: "", placeholder: "", mode: "text", error: "", disabled: false },
+  select: { label: "", placeholder: "", opts: [], disabled: false },
+  list: { label: "", opts: [], disabled: false },
+  progress: { label: "", unit: "", range: [0, 100, 1, 0], value: 0 },
+  led: { label: "", on: false, color: "" },
+  spinner: { label: "" },
+  metric: { label: "", value: "", color: "" },
+  diag: { text: "" },
+  divider: {},
+};
+
+const pick = (v, allowed, fallback) => (typeof v === "string" && allowed.includes(v) ? v : fallback);
+
+/** A value as display text: the spec's rule that primitives in a component position render as text. */
+export function toText(v) {
+  if (v == null) return "";
+  if (typeof v === "string") return v;
+  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
+  if (typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return v.map(toText).filter((s) => s !== "").join(", ");
+  if (typeof v === "object" && v.type === "element") return "";
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return "";
+  }
+}
+
+const num = (v, d) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+const str = (v) => (typeof v === "string" ? v : toText(v));
+const decimals = (x) => {
+  if (!Number.isFinite(x) || Number.isInteger(x)) return 0;
+  const s = String(x);
+  const e = s.indexOf("e-");
+  if (e >= 0) return Math.min(6, Number(s.slice(e + 2)));
+  const dot = s.indexOf(".");
+  return dot < 0 ? 0 : Math.min(6, s.length - dot - 1);
+};
+
+/**
+ * A numeric range in the device's fixed-point form: [min, max, step] scaled by
+ * 10^dec, plus dec. Keeps the step count bounded and max >= min.
+ */
+export function scaleRange(min, max, step) {
+  let lo = num(min, 0);
+  let hi = num(max, 100);
+  if (hi < lo) [lo, hi] = [hi, lo];
+  let st = num(step, 0);
+  if (!(st > 0)) st = hi - lo > 0 && hi - lo <= 1 ? (hi - lo) / 100 : 1;
+  const dec = Math.max(decimals(lo), decimals(hi), decimals(st));
+  const f = 10 ** dec;
+  const smin = Math.round(lo * f);
+  const smax = Math.round(hi * f);
+  let sstep = Math.max(1, Math.round(st * f));
+  if ((smax - smin) / sstep > 100000) sstep = Math.ceil((smax - smin) / 100000);
+  return { range: [smin, smax, sstep, dec], factor: f };
+}
+
+/** A node that has no component of its own, such as a table cell's text. */
+export const vnode = (kind, props = {}, children = []) => ({ $vnode: true, kind, props, children });
+
+const descriptor = (d) => Object.freeze({ ...d, $native: true });
+
+/** Container: Stack, Card, Form, Row, ... */
+function box(defaults, map) {
+  return descriptor({
+    kind: "box",
+    device(p) {
+      const m = map ? map(p) : p;
+      return {
+        dir: pick(m.direction ?? m.dir, DEVICE.words.dir, defaults.dir ?? "column"),
+        gap: Math.max(0, Math.min(64, Math.round(num(m.gap, defaults.gap ?? 8)))),
+        style: pick(m.style ?? m.variant, DEVICE.words.style, defaults.style ?? "plain"),
+        title: str(m.title ?? ""),
+        wrap: m.wrap === true,
+        align: pick(m.align, DEVICE.words.align, "start"),
+        cross: pick(m.cross, DEVICE.words.cross, "start"),
+      };
+    },
+    children: (p) => (map ? map(p) : p).children,
+    form: defaults.form ? (p) => str((map ? map(p) : p).name) || undefined : undefined,
+    /** Children of a row share its width unless they set their own. */
+    childGrow: (p) => (pick((map ? map(p) : p).direction ?? (map ? map(p) : p).dir, DEVICE.words.dir, defaults.dir ?? "column") === "row" ? 1 : 0),
+  });
+}
+
+export const lvgl = {
+  stack: (map) => box({ dir: "column" }, map),
+  row: (map) => box({ dir: "row" }, map),
+  card: (map) => box({ dir: "column", style: "card" }, map),
+  form: (map) => box({ dir: "column", form: true }, map),
+
+  text: (map) =>
+    descriptor({
+      kind: "text",
+      device(p) {
+        const m = map ? map(p) : p;
+        return {
+          text: str(m.text),
+          variant: pick(m.variant, DEVICE.words.textVariant, "body"),
+          align: pick(m.align, DEVICE.words.textAlign, "left"),
+          color: pick(m.color, DEVICE.words.colors, ""),
+        };
+      },
+    }),
+
+  tag: (map) =>
+    descriptor({
+      kind: "text",
+      device(p) {
+        const m = map ? map(p) : p;
+        return { text: str(m.text), variant: "tag", align: "left", color: pick(m.color, DEVICE.words.colors, "") };
+      },
+    }),
+
+  metric: (map) =>
+    descriptor({
+      kind: "metric",
+      device(p) {
+        const m = map ? map(p) : p;
+        const unit = str(m.unit ?? "");
+        return { label: str(m.label), value: str(m.value) + (unit ? " " + unit : ""), color: pick(m.color, DEVICE.words.colors, "") };
+      },
+    }),
+
+  button: (map) =>
+    descriptor({
+      kind: "button",
+      device(p, ctx) {
+        const m = map ? map(p) : p;
+        return {
+          label: str(m.label),
+          variant: pick(m.variant, DEVICE.words.buttonVariant, "primary"),
+          // Actions wait for the stream to end (spec 4, rule 6); inputs do not.
+          disabled: m.disabled === true || ctx.streaming,
+        };
+      },
+      click: (p) => {
+        const m = map ? map(p) : p;
+        return { label: str(m.label), action: m.action ?? undefined };
+      },
+    }),
+
+  slider: (map) => numeric("slider", map),
+  knob: (map) => numeric("knob", map),
+
+  switch: (map) => toggle("switch", map),
+  checkbox: (map) => toggle("check", map),
+
+  input: (map) =>
+    descriptor({
+      kind: "input",
+      device(p, ctx) {
+        const m = map ? map(p) : p;
+        return {
+          label: str(m.label ?? ""),
+          placeholder: str(m.placeholder ?? ""),
+          mode: pick(m.type ?? m.mode, DEVICE.words.inputMode, "text"),
+          error: ctx.fieldError ?? "",
+          disabled: m.disabled === true,
+        };
+      },
+      field: (p) => {
+        const m = map ? map(p) : p;
+        return { name: str(m.name), value: m.value, type: "text", componentType: "input", rules: m.rules };
+      },
+    }),
+
+  select: (map) => choice("select", map),
+  list: (map) => choice("list", map),
+
+  progress: (map) =>
+    descriptor({
+      kind: "progress",
+      device(p) {
+        const m = map ? map(p) : p;
+        const { range, factor } = scaleRange(num(m.min, 0), num(m.max, 100), m.step);
+        return { label: str(m.label ?? ""), unit: str(m.unit ?? ""), range, value: Math.round(num(m.value, 0) * factor) };
+      },
+    }),
+
+  indicator: (map) =>
+    descriptor({
+      kind: "led",
+      device(p) {
+        const m = map ? map(p) : p;
+        return { label: str(m.label ?? ""), on: !!m.on, color: pick(m.color, DEVICE.words.colors, "") };
+      },
+    }),
+
+  spinner: (map) =>
+    descriptor({
+      kind: "spinner",
+      device(p) {
+        const m = map ? map(p) : p;
+        return { label: str(m.label ?? "") };
+      },
+    }),
+
+  divider: () => descriptor({ kind: "divider", device: () => ({}) }),
+
+  /** A component that is data for its parent (SelectItem, Col, ...): never mounted on its own. */
+  data: () => descriptor({ kind: null }),
+
+  /** Anything else: a custom mapping returning { kind, props, children }. */
+  custom: (fn) => descriptor({ kind: "custom", expand: fn }),
+};
+
+function numeric(kind, map) {
+  return descriptor({
+    kind,
+    device(p) {
+      const m = map ? map(p) : p;
+      const { range } = scaleRange(m.min, m.max, m.step);
+      return {
+        label: str(m.label ?? m.name ?? ""),
+        unit: str(m.unit ?? ""),
+        range,
+        disabled: m.disabled === true,
+      };
+    },
+    field: (p) => {
+      const m = map ? map(p) : p;
+      const { range, factor } = scaleRange(m.min, m.max, m.step);
+      return { name: str(m.name), value: m.value, type: "number", componentType: kind, factor, range };
+    },
+  });
+}
+
+function toggle(kind, map) {
+  return descriptor({
+    kind,
+    device(p) {
+      const m = map ? map(p) : p;
+      return { label: str(m.label ?? m.name ?? ""), disabled: m.disabled === true };
+    },
+    field: (p) => {
+      const m = map ? map(p) : p;
+      return { name: str(m.name), value: m.value, type: "bool", componentType: kind === "check" ? "checkbox" : kind };
+    },
+  });
+}
+
+/** Option items: SelectItem elements (props value, label) or plain strings. */
+function optionsOf(items) {
+  const out = [];
+  for (const it of Array.isArray(items) ? items : []) {
+    if (it && typeof it === "object" && it.type === "element") {
+      const v = str(it.props.value ?? it.props.label);
+      out.push([v, str(it.props.label ?? it.props.value)]);
+    } else if (typeof it === "string" || typeof it === "number") out.push([String(it), String(it)]);
+  }
+  return out;
+}
+
+function choice(kind, map) {
+  return descriptor({
+    kind,
+    device(p, ctx) {
+      const m = map ? map(p) : p;
+      const opts = optionsOf(m.items ?? m.options).slice(0, ctx.limits.opts);
+      const d = { label: str(m.label ?? ""), opts: opts.flat(), disabled: m.disabled === true };
+      if (kind === "select") d.placeholder = str(m.placeholder ?? "");
+      return d;
+    },
+    field: (p) => {
+      const m = map ? map(p) : p;
+      return { name: str(m.name), value: m.value, type: "text", componentType: kind };
+    },
+  });
+}

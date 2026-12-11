@@ -1,0 +1,24 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dependencies (pinned LVGL 9.2.2, locked npm packages)
+        run: make deps
+      - name: Build
+        run: make -j4
+      - name: Tests, conformance, sanitizer build
+        run: make check
+      - name: Streaming measurements
+        run: make bench
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            COVERAGE.md
+            reports/

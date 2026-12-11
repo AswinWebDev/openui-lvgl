@@ -1,0 +1,926 @@
+{
+  "generated": "2026-12-11T12:56:32.468Z",
+  "fixtures": "conformance/upstream/fixtures-1.0",
+  "upstreamCommit": "1d57534909714a1006ad5614444a6bfb3532dc1d",
+  "langCore": "1.3.0",
+  "platform": "darwin-arm64, node v22.22.2",
+  "seconds": 1.836,
+  "tally": {
+    "L1": {
+      "pass": 59,
+      "total": 59
+    },
+    "L1N": {
+      "pass": 58,
+      "total": 58
+    },
+    "L2": {
+      "pass": 12,
+      "total": 12
+    }
+  },
+  "crashed": 0,
+  "upstreamWarnings": 4,
+  "device": {
+    "heap_total": 127024,
+    "heap_used": 60400,
+    "heap_max": 72400,
+    "heap_frag": 0,
+    "nodes": 2,
+    "peak_nodes": 23,
+    "lines": 1420,
+    "bytes": 18873,
+    "ops": 1420,
+    "rejected": 0,
+    "overlong": 0,
+    "events": 20,
+    "stale_values": 0,
+    "batches": 231,
+    "reentrant": 0,
+    "flushes": 771,
+    "frames": 0,
+    "render_ms": 17.162,
+    "draw_buf_bytes": 38400,
+    "width": 480,
+    "height": 320
+  },
+  "results": [
+    {
+      "id": "actions/001-several-actions",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "actions/001-several-actions",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "actions/001-several-actions",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "click bump",
+        "click go"
+      ]
+    },
+    {
+      "id": "actions/002-one-action",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "actions/002-one-action",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 5
+    },
+    {
+      "id": "actions/002-one-action",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "click save",
+        "click pick",
+        "click docs"
+      ]
+    },
+    {
+      "id": "actions/003-event-context-any-value",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "actions/003-event-context-any-value",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "actions/003-event-context-any-value",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "click save",
+        "click zero"
+      ]
+    },
+    {
+      "id": "actions/004-event-form-state-per-action",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "actions/004-event-form-state-per-action",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "actions/004-event-form-state-per-action",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "click send"
+      ]
+    },
+    {
+      "id": "actions/006-query-rerun-on-state",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "actions/006-query-rerun-on-state",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "actions/006-query-rerun-on-state",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "type filter"
+      ]
+    },
+    {
+      "id": "actions/007-mutation-run",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "actions/007-mutation-run",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "actions/007-mutation-run",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "click create"
+      ]
+    },
+    {
+      "id": "actions/008-tool-not-found-stops-plan",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "actions/008-tool-not-found-stops-plan",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "actions/008-tool-not-found-stops-plan",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "click create"
+      ]
+    },
+    {
+      "id": "actions/009-custom-action",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "actions/009-custom-action",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 4
+    },
+    {
+      "id": "actions/009-custom-action",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "click copy",
+        "click both"
+      ]
+    },
+    {
+      "id": "actions/010-one-action-by-reference",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "actions/010-one-action-by-reference",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "actions/010-one-action-by-reference",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "click go",
+        "click ask"
+      ]
+    },
+    {
+      "id": "actions/011-action-list-is-data",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "actions/011-action-list-is-data",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "editing/001-replace-and-add",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "editing/001-replace-and-add",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 4
+    },
+    {
+      "id": "editing/002-delete-and-gc",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "editing/002-delete-and-gc",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "editing/003-state-delete",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "editing/003-state-delete",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "editing/005-fenced-patch",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "editing/005-fenced-patch",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "editing/006-no-root-statement-no-gc",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "editing/006-no-root-statement-no-gc",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "entry/001-root-statement",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "entry/001-root-statement",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "entry/002-first-calls-root-component",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "entry/002-first-calls-root-component",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "entry/003-root-component-later",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "entry/003-root-component-later",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "entry/004-root-not-a-component",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "entry/004-root-not-a-component",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 0
+    },
+    {
+      "id": "entry/005-first-is-state-declaration",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "entry/005-first-is-state-declaration",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "entry/006-ternary-root-multiline",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "entry/006-ternary-root-multiline",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 1
+    },
+    {
+      "id": "entry/007-no-root-component-call",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "entry/007-no-root-component-call",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 0
+    },
+    {
+      "id": "errors/001-unknown-component-dropped",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/001-unknown-component-dropped",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "errors/002-unknown-function-null",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/002-unknown-function-null",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "errors/003-no-root-unresolved-root",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/003-no-root-unresolved-root",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 0
+    },
+    {
+      "id": "errors/005-shape-missing-required-metric",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/005-shape-missing-required-metric",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "errors/006-null-required-dropped",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/006-null-required-dropped",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "errors/007-type-mismatch-enum",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/007-type-mismatch-enum",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "errors/008-type-mismatch-bare-list",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/008-type-mismatch-bare-list",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "errors/009-excess-args-dropped",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/009-excess-args-dropped",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "errors/010-inline-reserved-array",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/010-inline-reserved-array",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "errors/012-validate-array-elements",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/012-validate-array-elements",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "errors/013-validate-component-slot-data",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/013-validate-component-slot-data",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 4
+    },
+    {
+      "id": "errors/014-function-literal-args",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "errors/014-function-literal-args",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 4
+    },
+    {
+      "id": "evaluation/001-kind-classify",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "evaluation/001-kind-classify",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 4
+    },
+    {
+      "id": "evaluation/003-ref-cycle",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "evaluation/003-ref-cycle",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "evaluation/004-duplicate-later-wins",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "evaluation/004-duplicate-later-wins",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "evaluation/005-op-coerce-values",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "evaluation/005-op-coerce-values",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 23
+    },
+    {
+      "id": "evaluation/006-member-pluck-and-null",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "evaluation/006-member-pluck-and-null",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 17
+    },
+    {
+      "id": "evaluation/008-builtin-sort-locale",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "evaluation/008-builtin-sort-locale",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 9
+    },
+    {
+      "id": "evaluation/010-function-registered",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "evaluation/010-function-registered",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "evaluation/011-function-null-required-arg",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "evaluation/011-function-null-required-arg",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 4
+    },
+    {
+      "id": "evaluation/012-kind-query-dollar-name",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "evaluation/012-kind-query-dollar-name",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "grammar/003-fence-multiple-joined",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "grammar/003-fence-multiple-joined",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "grammar/004-comment-strip",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "grammar/004-comment-strip",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 4
+    },
+    {
+      "id": "grammar/005-lex-escapes",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "grammar/005-lex-escapes",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 4
+    },
+    {
+      "id": "grammar/006-lex-minus-and-skip",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "grammar/006-lex-minus-and-skip",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 8
+    },
+    {
+      "id": "grammar/008-expr-precedence-and-keys",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "grammar/008-expr-precedence-and-keys",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 16
+    },
+    {
+      "id": "grammar/009-member-digits-field",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "grammar/009-member-digits-field",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 7
+    },
+    {
+      "id": "grammar/010-roundtrip-tree",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "grammar/010-roundtrip-tree",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 5
+    },
+    {
+      "id": "state/001-store-auto-declare",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "state/001-store-auto-declare",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "state/002-binding-two-way",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "state/002-binding-two-way",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "state/002-binding-two-way",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "type search"
+      ]
+    },
+    {
+      "id": "state/003-form-scope",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "state/003-form-scope",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 4
+    },
+    {
+      "id": "state/003-form-scope",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "type email",
+        "click send"
+      ]
+    },
+    {
+      "id": "state/004-form-page-level",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "state/004-form-page-level",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 3
+    },
+    {
+      "id": "state/004-form-page-level",
+      "level": "L2",
+      "status": "pass",
+      "diffs": [],
+      "inputs": [
+        "type note",
+        "click send"
+      ]
+    },
+    {
+      "id": "state/005-validation-rules",
+      "level": "L1",
+      "status": "pass",
+      "diffs": [],
+      "note": "19 rule checks"
+    },
+    {
+      "id": "streaming/001-worked-example",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "streaming/001-worked-example",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 5
+    },
+    {
+      "id": "streaming/003-multiline-ternary-across-chunks",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "streaming/003-multiline-ternary-across-chunks",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "streaming/005-fence-arrives-late",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "streaming/005-fence-arrives-late",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    },
+    {
+      "id": "streaming/006-truncated-string-escape",
+      "level": "L1",
+      "status": "pass",
+      "diffs": []
+    },
+    {
+      "id": "streaming/006-truncated-string-escape",
+      "level": "L1N",
+      "status": "pass",
+      "diffs": [],
+      "widgets": 2
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+$take = ""
+$tally = false
+root = Stack([title, clock, controls, takeForm])
+title = Text("Recorder", "title")
+status = Query("recorder_status", {}, {state: "idle", elapsed: 0, takes: 0}, 1)
+clock = Card([Metric("Elapsed", @Round(status.elapsed, 1), "s"), Tag(status.state == "recording" ? "REC" : "Standby", status.state == "recording" ? "red" : "grey"), Progress(status.elapsed, 60, "Take length", " s")], "Take " + (status.takes + 1))
+controls = Stack([start, stop, tally], "row")
+start = Button("Start", Action([@Run(startRec), @Run(status)]), "danger")
+stop = Button("Stop", Action([@Run(stopRec), @Run(status)]), "secondary")
+tally = Switch("tally", "Tally", $tally)
+startRec = Mutation("recorder_start", {})
+stopRec = Mutation("recorder_stop", {})
+takeForm = Form("take", [takeName, saveTake])
+takeName = Input("name", "Take name", "text", {required: true, maxLength: 24}, $take, "Name this take")
+saveTake = Button("Save take", Action([@Run(save), @Run(status), @ToAssistant("Saved take " + $take)]))
+save = Mutation("recorder_save", {name: $take})

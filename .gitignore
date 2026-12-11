@@ -1,0 +1,8 @@
+/build/
+/build-asan/
+/vendor/lvgl.tgz
+/vendor/lvgl-*/
+/vendor/upstream/
+/node_modules/
+*.ppm
+.DS_Store

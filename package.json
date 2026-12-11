@@ -1,0 +1,30 @@
+{
+  "name": "openui-lvgl",
+  "version": "0.2.0",
+  "description": "Stream OpenUI Lang to native LVGL widgets on embedded displays: a gateway built on @openuidev/lang-core and a bounded C renderer for LVGL 9.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "Aswin Vinod",
+  "engines": { "node": ">=22" },
+  "main": "host/index.mjs",
+  "exports": {
+    ".": "./host/index.mjs",
+    "./library": "./host/library.mjs",
+    "./native": "./host/native.mjs",
+    "./model": "./host/model.mjs",
+    "./package.json": "./package.json"
+  },
+  "bin": { "openui-lvgl": "bin/openui-lvgl.mjs" },
+  "files": ["host", "bin", "src", "include", "config", "sim", "examples", "PROTOCOL.md", "README.md", "LICENSE"],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "conformance": "node conformance/run.mjs",
+    "bench": "node bench/stream-bench.mjs",
+    "sim": "node sim/server.mjs"
+  },
+  "dependencies": {
+    "@openuidev/lang-core": "1.3.0",
+    "zod": "4.1.12"
+  }
+}

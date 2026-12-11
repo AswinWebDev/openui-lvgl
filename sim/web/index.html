@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenUI for LVGL · simulator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">◉</span> OpenUI for LVGL <span class="dim">desktop simulator</span></div>
+  <div class="badges">
+    <span id="feedBadge" class="badge">idle</span>
+    <span id="linkBadge" class="badge ok">gateway linked</span>
+    <span id="deviceBadge" class="badge dim">device</span>
+  </div>
+</header>
+
+<main>
+  <section class="panel source-panel">
+    <div class="controls">
+      <label>Program <select id="program"></select></label>
+      <label>Chunks
+        <select id="mode">
+          <option value="statement">whole statements</option>
+          <option value="irregular">irregular (1–17 chars)</option>
+          <option value="char">one character</option>
+        </select>
+      </label>
+      <label class="speed">Speed <input id="cps" type="range" min="10" max="400" step="10" value="60"> <span id="cpsLabel">60</span> chars/s</label>
+      <div class="buttons">
+        <button id="play" class="primary">▶ Stream</button>
+        <button id="cut" title="Stop the incoming OpenUI stream; the device keeps what arrived">✂ Cut feed</button>
+        <button id="unplug" title="Drop the gateway link; the device keeps running">⏏ Unplug gateway</button>
+        <button id="edit" title="Merge examples/&lt;program&gt;/edit.oui (OpenUI edit mode)">✎ Apply edit</button>
+      </div>
+    </div>
+    <div class="source-head"><span>OpenUI Lang source</span><span id="sourceStat" class="dim"></span></div>
+    <pre id="source" class="source"></pre>
+    <div id="modelBox" class="model hidden">
+      <textarea id="prompt" rows="2" placeholder="Ask the model for a panel, e.g. a fan controller with speed and timer"></textarea>
+      <button id="ask">Ask model</button>
+    </div>
+  </section>
+
+  <section class="device-panel">
+    <div class="bezel">
+      <canvas id="screen" tabindex="0" width="480" height="320" aria-label="Device screen: click, then use the keyboard"></canvas>
+    </div>
+    <div class="inputs">
+      <div class="hint">Click the screen to focus it. <kbd>←</kbd><kbd>→</kbd> adjust · <kbd>Tab</kbd> next control · <kbd>Enter</kbd> press · type into fields · wheel = encoder</div>
+      <div class="encoder">
+        <span class="dim">Encoder</span>
+        <button data-enc="-1" title="Turn left">⟲</button>
+        <button id="encPush" title="Push">●</button>
+        <button data-enc="1" title="Turn right">⟳</button>
+      </div>
+    </div>
+    <div class="metrics" id="metrics"></div>
+  </section>
+
+  <section class="panel log-panel">
+    <div class="tabs">
+      <button class="tab active" data-tab="events">Host events</button>
+      <button class="tab" data-tab="wire">Protocol</button>
+      <button class="tab" data-tab="errors">Errors</button>
+    </div>
+    <div id="events" class="log active"></div>
+    <div id="wire" class="log mono"></div>
+    <div id="errors" class="log"></div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
