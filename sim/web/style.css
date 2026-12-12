@@ -69,6 +69,43 @@ kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width
 .entry { border-bottom: 1px solid var(--line); padding: 6px 0; }
 .entry .type { color: var(--accent); font-weight: 600; }
 .entry pre { margin: 4px 0 0; font: 11px/1.4 var(--mono); color: var(--dim); white-space: pre-wrap; }
+/* "Try this": the core claim as three steps that tick themselves off. */
+.trial { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 12.5px; }
+.trial-title { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: .6px; font-size: 11px; }
+.trial ol { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.trial li { counter-increment: step; color: var(--dim); }
+.trial li::before { content: counter(step); display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 6px; vertical-align: 1px; border-radius: 50%; border: 1px solid #3a424f; font-size: 11px; font-weight: 600; }
+.trial li b { color: var(--text); font-weight: 600; }
+.trial li.active { color: var(--text); }
+.trial li.active::before { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px rgba(245,165,36,.15); }
+.trial li.done::before { content: "✓"; background: var(--ok); border-color: var(--ok); color: #06140d; }
+.trial li.failed::before { content: "!"; background: var(--bad); border-color: var(--bad); color: #1a0606; }
+/* The result sits under the screen, so text appearing never moves the screen under a pointer. */
+.trial-result { width: 100%; font-size: 13px; text-align: center; color: var(--dim); }
+.trial-result:empty { display: none; }
+button.small { padding: 1px 8px; font-size: 12px; }
+.trial-result.ok { color: var(--ok); }
+.trial-result.bad { color: var(--bad); }
+.trial-result.hint { color: #ffd28a; }
+/* Streaming timeline: x = share of the answer received; one dot per widget. */
+.timeline { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 6px; font-size: 12px; }
+.tl-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.tl-track { position: relative; height: 46px; border-radius: 6px; background: #0f1217; border: 1px solid var(--line); overflow: hidden; }
+.tl-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, rgba(74,163,255,.10), rgba(74,163,255,.22)); border-right: 1px solid rgba(74,163,255,.55); transition: width .2s linear; }
+.tl-dot { position: absolute; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #5b6676; }
+.tl-dot.usable { background: var(--accent); box-shadow: 0 0 6px rgba(245,165,36,.6); }
+.tl-mark { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.7); }
+.tl-mark::after { content: "you"; position: absolute; top: 1px; left: 4px; font-size: 10px; color: #fff; font-weight: 600; }
+.tl-axis { position: relative; height: 14px; color: var(--dim); font-size: 10.5px; margin-top: 3px; }
+.tl-axis span { position: absolute; transform: translateX(-50%); }
+.tl-axis span:first-child { transform: none; }
+.tl-axis span:last-child { transform: translateX(-100%); }
+.tl-legend { display: flex; gap: 14px; color: var(--dim); font-size: 11px; margin-top: 2px; flex-wrap: wrap; }
+.tl-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.tl-legend i.usable { background: var(--accent); }
+.tl-legend i.widget { background: #5b6676; }
+.tl-legend i.input { width: 2px; height: 10px; border-radius: 0; background: #fff; }
+.metric small { display: block; color: var(--dim); font-size: 11px; }
 @media (max-width: 1300px) { main { grid-template-columns: 1fr; height: auto; } canvas#screen { width: min(960px, 100%); } }
 /* Phones: the device screen fits the width, the header wraps, the device panel comes first. */
 @media (max-width: 700px) {
@@ -84,4 +121,5 @@ kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width
   .hint { display: none; }
   .metrics { grid-template-columns: repeat(2, 1fr); }
   .source { max-height: 220px; }
+  .trial-result { text-align: left; }
 }

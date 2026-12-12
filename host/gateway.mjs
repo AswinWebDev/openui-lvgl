@@ -14,6 +14,9 @@ import { decodeDeviceLine, encodeOp, byteLength } from "./protocol.mjs";
 import { DeviceMirror, valueToken } from "./sync.mjs";
 import { buildDeviceTree, pendingStatement, programValue } from "./tree.mjs";
 
+// Widgets a user can operate as soon as they appear (the "first usable control").
+const INTERACTIVE_KINDS = new Set(["slider", "knob", "switch", "check", "input", "select", "list", "button"]);
+const TIMELINE_MAX = 512;
 const DEFAULT_LIMITS = { nodes: 128, depth: 12, text: 256, opts: 24, line: 1024, key: 31, charset: "ascii" };
 
 /**
@@ -66,6 +69,7 @@ export class Gateway {
   _freshMetrics() {
     return {
       startedAt: null, firstWidgetAt: null, firstInteractiveAt: null, endedAt: null,
+      chars: 0, firstWidgetChars: null, firstInteractiveChars: null, timeline: [],
       renders: 0, batches: 0, ops: 0, bytes: 0, eventsIn: 0, staleDrops: 0,
     };
   }
@@ -130,6 +134,7 @@ export class Gateway {
     if (!this.runtime) this.begin();
     if (!this.streaming) throw new Error("push() after end(): call begin() for a new message");
     this.text += chunk;
+    this.metrics.chars = this.text.length;
     this.render();
   }
 
@@ -286,9 +291,16 @@ export class Gateway {
     m.ops += ops.length;
     m.bytes += bytes;
     const now = performance.now();
-    if (m.startedAt != null && m.firstWidgetAt == null && ops.some((o) => o.op === "NEW")) m.firstWidgetAt = now;
-    if (m.startedAt != null && m.firstInteractiveAt == null && ops.some((o) => o.op === "NEW" && ["slider", "knob", "switch", "check", "input", "select", "list", "button"].includes(o.kind)))
-      m.firstInteractiveAt = now;
+    if (m.startedAt == null) return;
+    // When each widget appeared, in time and in characters of the answer received.
+    const chars = this.text.length;
+    for (const o of ops) {
+      if (o.op !== "NEW") continue;
+      const usable = INTERACTIVE_KINDS.has(o.kind);
+      if (m.firstWidgetAt == null) [m.firstWidgetAt, m.firstWidgetChars] = [now, chars];
+      if (usable && m.firstInteractiveAt == null) [m.firstInteractiveAt, m.firstInteractiveChars] = [now, chars];
+      if (m.timeline.length < TIMELINE_MAX) m.timeline.push({ ms: +(now - m.startedAt).toFixed(1), chars, id: o.id, kind: o.kind, key: o.name ?? "", label: o.label ?? "", usable });
+    }
   }
 
   // ─── Receiving ───
@@ -479,6 +491,11 @@ export class Gateway {
     });
   }
 
+  /** Every widget created since begin(): when (ms after the start, characters received) and what. */
+  timeline() {
+    return this.metrics.timeline.slice();
+  }
+
   /** Summary for logs and benchmarks. */
   stats() {
     const m = this.metrics;
@@ -486,6 +503,9 @@ export class Gateway {
     return {
       firstWidgetMs: rel(m.firstWidgetAt),
       firstInteractiveMs: rel(m.firstInteractiveAt),
+      chars: m.chars,
+      firstWidgetChars: m.firstWidgetChars,
+      firstInteractiveChars: m.firstInteractiveChars,
       endMs: rel(m.endedAt),
       renders: m.renders,
       batches: m.batches,

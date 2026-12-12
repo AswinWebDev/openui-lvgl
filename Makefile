@@ -22,12 +22,12 @@ LVGL_OBJ := $(patsubst $(LVGL)/%.c,$(BUILD)/lvgl/%.o,$(LVGL_SRC))
 OUI_SRC := src/openui_lvgl.c src/oui_widgets.c
 OUI_HDR := include/openui_lvgl.h src/oui_internal.h config/lv_conf.h
 
-.PHONY: all deps check-deps sim test test-c test-js conformance bench asan fuzz size proof check clean help web web-serve cmake-check
+.PHONY: all deps check-deps sim test test-c test-js conformance bench asan fuzz size proof check clean help web web-serve cmake-check esp32 esp32-qemu
 
 all: $(BUILD)/oui-sim $(BUILD)/test-device ## Build the simulator and the C tests
 
 help:
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s $$'\t'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s $$'\t'
 
 deps: ## Download the pinned LVGL release and the locked npm packages
 	mkdir -p vendor
@@ -117,6 +117,16 @@ asan: ## Build with AddressSanitizer + UBSan and run the C tests and the protoco
 
 fuzz: $(BUILD)/fuzz-device ## Run the protocol fuzzer (without sanitizers)
 	$(BUILD)/fuzz-device 50000
+
+ESP32 := examples/esp32s3-qemu
+esp32: ## Build the ESP32-S3 firmware and its QEMU flash image (needs ESP-IDF 5.3+: . $$IDF_PATH/export.sh)
+	cd $(ESP32) && idf.py build && idf.py size --format json2 --output-file build/size.json >/dev/null \
+		&& idf.py size-components --format json2 --output-file build/size-components.json >/dev/null
+	cd $(ESP32)/build && python -m esptool --chip=esp32s3 merge_bin --output=qemu_flash.bin --fill-flash-size=4MB @flash_args
+
+esp32-qemu: ## Stream the studio light to the ESP32-S3 firmware in Espressif's QEMU (a window); report in reports/
+	node tools/esp32-qemu.mjs examples/studio-light/program.oui --mode char --cps 110 \
+		--keys "42%:right*4,46%:right*4,50%:right*4,54%:right*4" --report reports/esp32s3-qemu.json $(ARGS)
 
 size: ## Cross-compile the renderer for Cortex-M4 and report its code size
 	bash tools/size-report.sh

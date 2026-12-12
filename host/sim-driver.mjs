@@ -102,6 +102,8 @@ export function createSimDriver(endpoint, o = {}) {
     frames: (on) => command(`!frames ${on ? 1 : 0}`),
     /** Unplug (false) or reconnect (true) the gateway link; the device keeps running. */
     link: (on) => command(`!link ${on ? 1 : 0}`),
+    /** Switch the simulated product (examples/device_host.h): studio, greenhouse, recorder or none. */
+    profile: (name) => command(`!profile ${name}`),
     pointer: (x, y, pressed) => command(`!ptr ${Math.round(x)} ${Math.round(y)} ${pressed ? 1 : 0}`),
     /** Press and release keypad keys: right, left, up, down, enter, esc, next, prev, backspace, home, end. */
     key: (name, count = 1) => command(`!key ${name} ${count}`),

@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $("screen");
 const ctx = canvas.getContext("2d");
 let W = 480, H = 320;
-let source = { text: "", sent: 0, state: "idle", program: null };
+let source = { text: "", sent: 0, state: "idle", program: null, stream: 0 };
 let programs = [];
 
 // The page talks to a backend: the Node simulator server (events over SSE, commands
@@ -75,10 +75,19 @@ function renderSource() {
     : "Drop the gateway link; the device keeps running";
   $("unplug").classList.toggle("on", !!source.unplugged);
   $("cut").disabled = state !== "streaming";
+  $("tlFill").style.width = text ? `${Math.min(100, (100 * sent) / text.length)}%` : "0";
+  trialOnSource();
   $("edit").disabled = !source.edit || state === "streaming";
+  // Keep the caret in view by scrolling the source box only: scrollIntoView would also
+  // scroll the page, pulling a phone user away from the device screen mid-stream.
   const pre = $("source");
   const caret = pre.querySelector(".caret, .pending");
-  if (caret && state === "streaming") caret.scrollIntoView({ block: "nearest" });
+  if (caret && state === "streaming") {
+    const c = caret.getBoundingClientRect();
+    const b = pre.getBoundingClientRect();
+    if (c.bottom > b.bottom) pre.scrollTop += c.bottom - b.bottom + 8;
+    else if (c.top < b.top) pre.scrollTop -= b.top - c.top + 8;
+  }
 }
 
 // ─── Logs ───
@@ -111,22 +120,148 @@ function appendWire(entries) {
   if (atBottom) el.scrollTop = el.scrollHeight;
 }
 
+// Share of the answer that had arrived: the replay speed is a setting, this is not.
+function share(chars) {
+  const total = source.text.length;
+  if (chars == null || !total) return "—";
+  const p = (100 * chars) / total;
+  return p < 1 ? "<1%" : `${Math.round(p)}%`;
+}
+
+function firmwareCell(h) {
+  const mmss = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+  switch (h.profile) {
+    case "greenhouse": {
+      const vents = [h.vent_north && "N", h.vent_roof && "R"].filter(Boolean).join("+") || "shut";
+      return [`fan ${h.fan} · vents ${vents}`, h.pump ? "greenhouse firmware · watering" : "greenhouse firmware state"];
+    }
+    case "recorder":
+      return [`${h.recording ? "REC" : "standby"} ${mmss(h.rec_ms)}`, h.tally ? "recorder firmware · tally on" : "recorder firmware state"];
+    case "none":
+      return ["bare device", "no firmware hooks · panel uses the whole screen"];
+    default:
+      return [`${h.brightness}% · ${h.kelvin} K`, h.power ? "key light (firmware state)" : "key light OFF"];
+  }
+}
+
 function renderMetrics(m) {
   const g = m.gateway, d = m.device, h = m.host;
   const kb = (b) => (b / 1024).toFixed(1) + " KiB";
   const ms = (v) => (v == null ? "—" : v.toFixed ? v.toFixed(0) + " ms" : v + " ms");
+  const when = (v) => (v == null ? "" : source.kind === "replay" && source.cps > 0 ? `${ms(v)} into a replay at ${source.cps} chars/s` : `${ms(v)} after the first token`);
   const cells = [
-    [ms(g.firstWidgetMs), "first widget after stream start"],
-    [ms(g.firstInteractiveMs), "first usable control"],
+    [`${share(g.firstWidgetChars)} of the answer`, "first widget appeared", when(g.firstWidgetMs)],
+    [`${share(g.firstInteractiveChars)} of the answer`, "first usable control", when(g.firstInteractiveMs)],
     [`${g.ops} / ${kb(g.bytes)}`, "ops / bytes sent"],
     [`${d.nodes} / ${d.peak_nodes}`, "widgets now / peak"],
     [`${kb(d.heap_used)} / ${kb(d.heap_max)}`, `LVGL heap now / peak (of ${kb(d.heap_pool ?? d.heap_total)} pool)`],
     [m.inputToEventMs == null ? "—" : m.inputToEventMs + " ms", "last input → device event"],
-    [`${h.brightness}% · ${h.kelvin} K`, h.power ? "key light (firmware state)" : "key light OFF"],
+    firmwareCell(h),
     [`${d.events} / ${d.rejected}`, "device events / rejected ops"],
   ];
-  $("metrics").innerHTML = cells.map(([v, l]) => `<div class="metric"><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`).join("");
+  $("metrics").innerHTML = cells
+    .map(([v, l, sub]) => `<div class="metric"><b>${esc(String(v))}</b>${sub ? `<small>${esc(sub)}</small>` : ""}<span>${esc(l)}</span></div>`)
+    .join("");
 }
+
+// ─── Streaming timeline ───
+
+let timeline = null;
+function renderTimeline() {
+  const track = $("tlTrack");
+  track.querySelectorAll(".tl-dot, .tl-mark").forEach((n) => n.remove());
+  const t = timeline && timeline.stream === source.stream ? timeline : null;
+  if (!t) return ($("tlSummary").textContent = "");
+  const total = Math.max(1, source.text.length || t.total);
+  const at = (chars) => Math.min(100, (100 * chars) / total);
+  const stacks = new Map();
+  const frag = document.createDocumentFragment();
+  for (const w of t.items) {
+    const x = at(w.chars);
+    const bucket = Math.round(x * 1.5);
+    const k = stacks.get(bucket) ?? 0;
+    stacks.set(bucket, k + 1);
+    const dot = document.createElement("div");
+    dot.className = "tl-dot" + (w.usable ? " usable" : "");
+    dot.style.left = `${x}%`;
+    dot.style.bottom = `${5 + (k % 4) * 10}px`;
+    dot.title = `${w.label ? `"${w.label}" ` : ""}${w.kind}: appeared at ${share(w.chars)} of the answer (${(w.ms / 1000).toFixed(2)} s)`;
+    frag.appendChild(dot);
+  }
+  // Inputs within 3% of each other share one mark (a drag sends several changes).
+  const marks = [];
+  for (const i of t.inputs) {
+    const x = at(i.chars);
+    const last = marks[marks.length - 1];
+    if (last && x - last.x < 3) last.items.push(i);
+    else marks.push({ x, items: [i] });
+  }
+  for (const m of marks) {
+    const mark = document.createElement("div");
+    mark.className = "tl-mark";
+    mark.style.left = `${m.x}%`;
+    mark.title = m.items.map((i) => `you ${i.event === "click" ? "pressed" : "changed"} ${i.label || "a control"} at ${share(i.chars)} of the answer`).join("\n");
+    frag.appendChild(mark);
+  }
+  track.appendChild(frag);
+  const usable = t.items.find((w) => w.usable);
+  $("tlSummary").textContent = [
+    `${t.items.length} widget${t.items.length === 1 ? "" : "s"}`,
+    usable ? `first usable at ${share(usable.chars)}` : null,
+    t.inputs.length ? `${t.inputs.length} input${t.inputs.length === 1 ? "" : "s"} mid-stream` : null,
+  ].filter(Boolean).join(" · ");
+}
+
+// ─── Try this ───
+
+let trial = { stream: null, adjusted: false, verified: false };
+function steps(states) {
+  ["t1", "t2", "t3"].forEach((id, i) => ($(id).className = states[i] ?? ""));
+}
+function trialResult(text, cls = "") {
+  $("trialResult").textContent = text;
+  $("trialResult").className = "trial-result " + cls;
+}
+function trialOnSource() {
+  if (source.stream !== trial.stream && source.state === "streaming") {
+    trial = { stream: source.stream, adjusted: false, verified: false };
+    steps(["done", "active", ""]);
+    trialResult("");
+  }
+  if (source.stream !== trial.stream || trial.adjusted) return;
+  if (source.state === "done" || source.state === "cancelled") {
+    steps(["done", "active", ""]);
+    const controls = timeline?.stream === source.stream && timeline.items.some((w) => w.usable);
+    trialResult(
+      controls || !timeline
+        ? "Finished before you changed a control: press ▶ Stream again and change one while it arrives (slower speed = more time)."
+        : "This one only displays data: pick Studio light, Greenhouse or Form with validation to try it.",
+      "hint",
+    );
+  }
+}
+function trialEvent(t) {
+  if (t.stream !== source.stream) return;
+  if (t.step === "adjusted") {
+    trial.adjusted = true;
+    steps(["done", "done", "active"]);
+    trialResult(`You changed “${t.label}” at ${share(t.chars)} of the answer. The rest is still arriving: watch it stay put…`);
+  } else if (t.step === "verified") {
+    trial.verified = true;
+    const more = `${t.widgetsAfter} more widget${t.widgetsAfter === 1 ? "" : "s"} arrived`;
+    if (t.keptValue && t.keptFocus) {
+      steps(["done", "done", "done"]);
+      trialResult(`✓ “${t.label}” kept your value (${t.shown}) and its focus while ${more}. Checked on the device at the end.`, "ok");
+    } else if (t.keptValue && t.movedFocus) {
+      steps(["done", "done", "done"]);
+      trialResult(`✓ “${t.label}” kept your value (${t.shown}) while ${more} (you moved the focus yourself).`, "ok");
+    } else {
+      steps(["done", "done", "failed"]);
+      trialResult(`“${t.label}”: value ${t.keptValue ? "kept" : `now ${t.shown}`}, focus ${t.keptFocus ? "kept" : "moved"}. ${more}.`, "bad");
+    }
+  }
+}
+steps(["active", "", ""]);
 
 // ─── Events from the server ───
 
@@ -149,11 +284,19 @@ es.addEventListener("init", (e) => {
 });
 es.addEventListener("frame", (e) => drawFrame(JSON.parse(e.data)));
 es.addEventListener("source", (e) => {
+  const prev = source.stream;
   Object.assign(source, JSON.parse(e.data));
+  if (source.stream !== prev) renderTimeline();
   renderSource();
   showEditor();
 });
 es.addEventListener("metrics", (e) => renderMetrics(JSON.parse(e.data)));
+es.addEventListener("timeline", (e) => {
+  timeline = JSON.parse(e.data);
+  renderTimeline();
+  trialOnSource(); // the hint after a finished stream depends on whether any control appeared
+});
+es.addEventListener("trial", (e) => trialEvent(JSON.parse(e.data)));
 es.addEventListener("wire", (e) => appendWire(JSON.parse(e.data)));
 es.addEventListener("action", (e) => {
   const a = JSON.parse(e.data);
@@ -194,6 +337,7 @@ $("play").onclick = () => {
   control(m);
   canvas.focus();
 };
+$("play2").onclick = () => $("play").click();
 $("cut").onclick = () => control({ cmd: "cut" });
 $("unplug").onclick = () => control({ cmd: "unplug", on: !source.unplugged });
 $("edit").onclick = () => control({ cmd: "edit" });

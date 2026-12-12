@@ -7,3 +7,9 @@
 *.ppm
 .DS_Store
 /build-web/
+
+# Local secrets (ElevenLabs key for the promo video). Never commit.
+.env
+.env.*
+# Promo video renders and audio
+/build-video/

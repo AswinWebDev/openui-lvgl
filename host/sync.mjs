@@ -14,6 +14,13 @@
 import { DEVICE_DEFAULTS } from "./native.mjs";
 import { valueTokens, word } from "./protocol.mjs";
 
+// A short human name for a new widget (timelines and logs only; never sent to the device).
+const labelOf = (d) => {
+  const p = d.props ?? {};
+  const t = [p.label, p.title, p.text].find((v) => typeof v === "string" && v.trim());
+  return t ? t.trim().slice(0, 32) : "";
+};
+
 const COMMON_DEFAULTS = { grow: 0, disabled: false, hidden: false };
 
 /** Props sent as bare keywords rather than quoted strings. */
@@ -85,7 +92,7 @@ export class DeviceMirror {
         }
         if (!m) {
           m = { id: this.allocId(), key: d.key, kind: d.kind, parent, children: [], props: new Map(), valueToken: null };
-          ops.push({ op: "NEW", id: m.id, parent: parentId, index: i, kind: d.kind });
+          ops.push({ op: "NEW", id: m.id, parent: parentId, index: i, kind: d.kind, label: labelOf(d), name: typeof d.props?.key === "string" ? d.props.key : "" });
           list.splice(i, 0, m);
           this.byKey.set(d.key, m);
           this.byId.set(m.id, m);

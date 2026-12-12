@@ -18,7 +18,8 @@
  *
  * Commands: !tick ms | !ptr x y 0|1 | !key name|code [count] | !text "utf8" |
  *   !enc diff | !encbtn 0|1 | !find key | !focus | !dump | !stats | !host |
- *   !snap file.ppm | !frames 0|1 | !link 0|1 | !sync n | !quit
+ *   !snap file.ppm | !frames 0|1 | !link 0|1 | !profile studio|greenhouse|recorder|none |
+ *   !sync n | !quit
  */
 #include "../examples/device_host.h"
 #include "openui_lvgl.h"
@@ -372,10 +373,13 @@ static void cmd_stats(void)
 static void cmd_host(void)
 {
     const device_state_t *d = device_host_state();
-    printf("!host {\"brightness\":%d,\"kelvin\":%d,\"power\":%s,\"tally\":%s,\"stream\":\"%s\",\"linked\":%s,"
-           "\"events\":%u}\n",
-           d->brightness, d->kelvin, d->power ? "true" : "false", d->tally ? "true" : "false", d->stream,
-           d->linked ? "true" : "false", d->events);
+#define B(v) ((v) ? "true" : "false")
+    printf("!host {\"profile\":\"%s\",\"brightness\":%d,\"kelvin\":%d,\"power\":%s,\"tally\":%s,\"stream\":\"%s\","
+           "\"linked\":%s,\"events\":%u,\"fan\":%d,\"vent_north\":%s,\"vent_roof\":%s,\"pump\":%s,\"waterings\":%u,"
+           "\"recording\":%s,\"rec_ms\":%u}\n",
+           d->profile, d->brightness, d->kelvin, B(d->power), B(d->tally), d->stream, B(d->linked), d->events, d->fan,
+           B(d->vent_north), B(d->vent_roof), B(d->pump), d->waterings, B(d->recording), d->rec_ms);
+#undef B
 }
 
 static void command(char *line)
@@ -423,6 +427,11 @@ static void command(char *line)
             lv_obj_invalidate(lv_screen_active());
             lv_refr_now(NULL);
         }
+    }
+    else if(strcmp(cmd, "profile") == 0) {
+        char name[16] = "";
+        sscanf(arg, "%15s", name);
+        if(!device_host_set_profile(name)) printf("!error unknown profile %s\n", name);
     }
     else if(strcmp(cmd, "link") == 0) {
         linked = atoi(arg) != 0;

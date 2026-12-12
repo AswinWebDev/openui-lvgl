@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenUI for LVGL · promo stage</title>
+<!-- The promo video, as a page: video/render.mjs sets window.DATA, then calls renderFrame(t)
+     for every frame and captures the 1920x1080 viewport. Everything drawn is a function of t. -->
+<style>
+:root {
+  --bg: #06070a; --panel: #11141a; --line: #232933; --text: #e8ecf2; --dim: #7f8a9b;
+  --accent: #f5a524; --ok: #3ccf91; --bad: #ff5d5d; --blue: #4aa3ff;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --sans: -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--sans); }
+#stage { position: absolute; inset: 0; overflow: hidden; }
+.bg { position: absolute; inset: -10%; background:
+  radial-gradient(1200px 700px at var(--gx, 70%) var(--gy, 40%), rgba(245,165,36,.10), transparent 60%),
+  radial-gradient(900px 600px at 15% 85%, rgba(74,163,255,.07), transparent 60%); }
+.grid { position: absolute; inset: 0; opacity: .35;
+  background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+  background-size: 64px 64px; mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%); }
+.scene { position: absolute; inset: 0; opacity: 0; }
+.chip { display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: rgba(17,20,26,.85); font-size: 22px; color: var(--dim); letter-spacing: .3px; }
+.chip b { color: var(--text); font-weight: 600; }
+.chip.live { color: var(--accent); border-color: rgba(245,165,36,.6); }
+.chip.ok { color: var(--ok); border-color: rgba(60,207,145,.5); }
+.chip.bad { color: var(--bad); border-color: rgba(255,93,93,.55); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; box-shadow: 0 0 12px currentColor; }
+
+/* Hook: a chat answer that burns away */
+#chat { position: absolute; left: 50%; top: 50%; width: 1000px; transform: translate(-50%, -50%); background: #f4f5f7; color: #1d2330; border-radius: 22px; padding: 34px 40px; box-shadow: 0 30px 120px rgba(0,0,0,.6); font-size: 26px; line-height: 1.5; }
+#chat .head { display: flex; align-items: center; gap: 12px; font-weight: 600; color: #50586a; font-size: 20px; margin-bottom: 22px; }
+#chat .user { margin-left: auto; width: fit-content; max-width: 70%; background: #2f6bff; color: #fff; padding: 12px 20px; border-radius: 18px 18px 4px 18px; margin-bottom: 22px; font-size: 24px; }
+#chat .bot { color: #3a4252; min-height: 380px; }
+#burnRing { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 60px 30px rgba(255,120,30,.9), 0 0 140px 80px rgba(255,60,20,.5); opacity: 0; }
+#hookQ { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-size: 76px; font-weight: 700; letter-spacing: -1.5px; line-height: 1.12; opacity: 0; }
+#hookQ em { font-style: normal; color: var(--accent); }
+
+/* Title */
+#title { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; }
+#title h1 { margin: 0; font-size: 150px; font-weight: 800; letter-spacing: -5px; }
+#title h1 .logo { color: var(--accent); text-shadow: 0 0 40px rgba(245,165,36,.7); }
+#title p { margin: 18px 0 0; font-size: 38px; color: var(--dim); letter-spacing: .2px; }
+#title p b { color: var(--text); font-weight: 600; }
+
+/* Code + device */
+.code { position: absolute; left: 70px; top: 104px; width: 760px; height: 700px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.code .bar { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 19px; }
+.code pre { position: absolute; left: 0; right: 0; top: 54px; margin: 0; padding: 18px 22px; font: 19px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.code .got { color: #dfe5ee; } .code .pending { background: rgba(245,165,36,.16); color: #ffd28a; } .code .rest { color: #2c333e; }
+.code .caret { display: inline-block; width: 10px; height: 22px; background: var(--accent); vertical-align: -4px; }
+.code .veil { position: absolute; inset: 54px 0 0; background: rgba(6,7,10,.86); display: grid; place-items: center; font-size: 30px; color: var(--bad); font-weight: 600; opacity: 0; }
+.device { position: absolute; padding: 22px; background: linear-gradient(#232831, #14171d); border: 1px solid #343c48; border-radius: 34px; box-shadow: 0 40px 120px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.06); }
+.device img { display: block; width: 960px; height: 640px; image-rendering: pixelated; border-radius: 6px; background: #000; }
+.device .glow { position: absolute; inset: 22px; border-radius: 6px; pointer-events: none; box-shadow: 0 0 80px rgba(74,163,255,.08); }
+#dev1 { left: 870px; top: 96px; }
+.tl { position: absolute; left: 892px; top: 826px; width: 960px; }
+.tl .track { position: relative; height: 34px; border-radius: 8px; background: #0e1116; border: 1px solid var(--line); overflow: hidden; }
+.tl .fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, rgba(74,163,255,.08), rgba(74,163,255,.28)); border-right: 2px solid rgba(74,163,255,.8); }
+.tl .w { position: absolute; top: 11px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #5b6676; }
+.tl .w.u { background: var(--accent); box-shadow: 0 0 10px rgba(245,165,36,.8); }
+.tl .you { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #fff; box-shadow: 0 0 10px #fff; }
+.tl .lbl { display: flex; justify-content: space-between; color: var(--dim); font-size: 18px; margin-top: 8px; }
+.callout { position: absolute; font-size: 26px; font-weight: 600; padding: 12px 20px; border-radius: 14px; background: rgba(17,20,26,.92); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(0,0,0,.5); opacity: 0; white-space: nowrap; }
+.callout .k { color: var(--accent); }
+.key { position: absolute; width: 92px; height: 92px; border-radius: 18px; background: linear-gradient(#2a303a, #1a1e25); border: 2px solid #3b4452; border-bottom-width: 7px; display: grid; place-items: center; font-size: 46px; font-weight: 700; color: #fff; opacity: 0; box-shadow: 0 16px 40px rgba(0,0,0,.6); }
+.key small { position: absolute; right: -54px; top: 24px; font-size: 26px; color: var(--accent); }
+#ring { position: absolute; border: 4px solid var(--accent); border-radius: 22px; box-shadow: 0 0 40px rgba(245,165,36,.6); opacity: 0; }
+#checks { position: absolute; left: 70px; top: 826px; display: flex; gap: 16px; opacity: 0; }
+#plug { position: absolute; left: 640px; top: 22px; width: 170px; height: 68px; opacity: 0; }
+.tag { position: absolute; left: 70px; top: 32px; display: flex; gap: 14px; }
+
+/* Library */
+#dev2 { left: 50%; top: 140px; transform: translateX(-50%); }
+.trio { position: absolute; left: 0; right: 0; top: 230px; display: flex; justify-content: center; gap: 46px; }
+.mini { padding: 14px; background: linear-gradient(#232831, #14171d); border: 1px solid #343c48; border-radius: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+.mini img { display: block; width: 540px; height: 360px; image-rendering: auto; border-radius: 4px; background: #000; }
+.mini div { text-align: center; color: var(--dim); font-size: 22px; margin-top: 12px; }
+.headline { position: absolute; left: 0; right: 0; top: 52px; text-align: center; font-size: 54px; font-weight: 700; letter-spacing: -1px; }
+.headline span { color: var(--accent); }
+.names { position: absolute; left: 120px; right: 120px; top: 880px; text-align: center; font: 21px var(--mono); color: #4b5565; word-spacing: 8px; line-height: 1.5; }
+.names b { color: var(--text); font-weight: 500; }
+
+/* ESP32-S3 */
+.board { position: absolute; left: 110px; top: 160px; padding: 26px; border-radius: 26px; background: linear-gradient(135deg, #0f3b2f, #0a2a22); border: 1px solid #1f5c4a; box-shadow: 0 40px 120px rgba(0,0,0,.7); }
+.board img { display: block; width: 960px; height: 640px; image-rendering: pixelated; border-radius: 6px; background: #000; }
+.board .silk { position: absolute; left: 26px; right: 26px; bottom: -48px; display: flex; justify-content: space-between; font: 20px var(--mono); color: #6fae98; }
+.stats { position: absolute; left: 1180px; top: 190px; width: 640px; display: grid; gap: 22px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px 26px; }
+.stat b { display: block; font-size: 58px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--dim); font-size: 22px; }
+
+/* Proof */
+.proof { position: absolute; left: 140px; right: 140px; top: 210px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; }
+.proof .stat b { font-size: 84px; color: var(--text); }
+.proof .stat b i { font-style: normal; color: var(--dim); font-size: 50px; }
+.proof .stat.hi b { color: var(--accent); }
+
+/* End */
+#end { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; }
+#end h1 { margin: 0; font-size: 120px; font-weight: 800; letter-spacing: -4px; }
+#end h1 .logo { color: var(--accent); }
+#end .cta { margin-top: 30px; font-size: 40px; color: var(--dim); }
+#end .url { margin-top: 18px; display: inline-block; font: 600 46px var(--mono); color: var(--text); padding: 16px 34px; border-radius: 18px; border: 2px solid var(--accent); box-shadow: 0 0 50px rgba(245,165,36,.25); }
+#end .repo { margin-top: 26px; font: 30px var(--mono); color: var(--dim); }
+#end .by { margin-top: 40px; font-size: 28px; color: var(--dim); }
+#end .by b { color: var(--text); }
+#end .fine { margin-top: 50px; font-size: 20px; color: #4d5666; }
+
+/* Subtitles: the narration, word by word */
+#subs { position: absolute; left: 160px; right: 160px; bottom: 34px; text-align: center; font-size: 34px; font-weight: 600; line-height: 1.3; text-shadow: 0 2px 14px rgba(0,0,0,.95); }
+#subs .w { color: rgba(232,236,242,.38); }
+#subs .w.on { color: #fff; }
+#fade { position: absolute; inset: 0; background: #000; pointer-events: none; opacity: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="bg" id="bg"></div><div class="grid"></div>
+
+  <section class="scene" id="sc-hook">
+    <div id="chat">
+      <div class="head"><span style="width:12px;height:12px;border-radius:50%;background:#7c8597;display:inline-block"></span>Assistant</div>
+      <div class="user">Set up my key light for an interview</div>
+      <div class="bot" id="botText"></div>
+    </div>
+    <div id="burnRing"></div>
+    <div id="hookQ">What if the answer was<br>a <em>control panel</em>, on a <em>microcontroller</em>?</div>
+  </section>
+
+  <section class="scene" id="sc-title">
+    <div id="title"><h1><span class="logo">◉</span> OpenUI for LVGL</h1><p>Streamed <b>OpenUI Lang</b> → <b>native LVGL widgets</b> on embedded screens</p></div>
+  </section>
+
+  <section class="scene" id="sc-studio">
+    <div class="tag"><span class="chip live" id="feedChip"><span class="dot"></span><b>REPLAY</b> · a fixed answer, streamed one character at a time</span><span class="chip ok" id="linkChip"><span class="dot"></span>gateway linked</span></div>
+    <div class="code"><div class="bar"><span>OpenUI Lang · the answer</span><span id="codeStat"></span></div><pre id="codePre"></pre><div class="veil" id="veil">link down: nothing more arrives</div></div>
+    <div class="device" id="dev1"><img id="img1" alt=""><div class="glow"></div></div>
+    <div class="tl"><div class="track" id="tlTrack"><div class="fill" id="tlFill"></div></div><div class="lbl"><span>0%</span><span id="tlMid">widgets appear as their statements complete</span><span>100% of the answer</span></div></div>
+    <div id="ring"></div>
+    <div class="key" id="key"><span id="keyGlyph">→</span><small id="keyCount"></small></div>
+    <div class="callout" id="call1"></div>
+    <div class="callout" id="call2"></div>
+    <div id="checks"><span class="chip ok" id="chk1"></span><span class="chip ok" id="chk2"></span></div>
+    <svg id="plug" viewBox="0 0 300 120"><path d="M0 60 H110" stroke="#7f8a9b" stroke-width="10" stroke-linecap="round"/><rect id="plugHead" x="110" y="38" width="56" height="44" rx="8" fill="#3b4452"/><path id="plugPins" d="M166 50 H186 M166 70 H186" stroke="#c9d1dc" stroke-width="7"/><rect x="210" y="30" width="80" height="60" rx="10" fill="#1d222b" stroke="#3b4452" stroke-width="3"/></svg>
+  </section>
+
+  <section class="scene" id="sc-library">
+    <div class="headline" id="libHead">The standard OpenUI library: <span id="libCount"></span> components</div>
+    <div class="device" id="dev2"><img id="img2" alt=""><div class="glow"></div></div>
+    <div class="trio" id="trio">
+      <div class="mini"><img id="imgA" alt=""><div>KPI and product cards</div></div>
+      <div class="mini"><img id="imgB" alt=""><div>Bar chart</div></div>
+      <div class="mini"><img id="imgC" alt=""><div>Form with validation</div></div>
+    </div>
+    <div class="names" id="names"></div>
+  </section>
+
+  <section class="scene" id="sc-esp32">
+    <div class="headline">Real firmware: <span>ESP32-S3</span></div>
+    <div class="board"><img id="imgE" alt=""><div class="silk"><span>ESP32-S3 · LVGL 9.2 · openui_lvgl</span><span>Espressif QEMU · emulated</span></div></div>
+    <div class="stats" id="espStats"></div>
+  </section>
+
+  <section class="scene" id="sc-proof">
+    <div class="headline">Checked, not claimed</div>
+    <div class="proof" id="proofGrid"></div>
+  </section>
+
+  <section class="scene" id="sc-end">
+    <div id="end">
+      <h1><span class="logo">◉</span> OpenUI for LVGL</h1>
+      <div class="cta">Try it in your browser: no board, no API key</div>
+      <div class="url" id="demoUrl"></div>
+      <div class="repo" id="repoUrl"></div>
+      <div class="by">by <b id="author"></b></div>
+      <div class="fine" id="fine"></div>
+    </div>
+  </section>
+
+  <div id="subs"></div>
+  <div id="fade"></div>
+</div>
+<script src="stage.js"></script>
+</body>
+</html>

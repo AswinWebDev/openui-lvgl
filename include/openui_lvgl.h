@@ -29,7 +29,7 @@ extern "C" {
 #include <stdint.h>
 
 #define OUI_PROTOCOL_VERSION 1
-#define OUI_VERSION "0.2.0"
+#define OUI_VERSION "0.3.0"
 
 typedef struct oui_ui oui_ui_t;
 

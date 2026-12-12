@@ -6,61 +6,23 @@
 import { mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { deflateSync } from "node:zlib";
 import { createGateway } from "../host/gateway.mjs";
 import { spawnSimulator } from "../host/sim.mjs";
 import { createRecorder } from "../examples/recording-timer/recorder.mjs";
 import { standardLibrary } from "../host/standard/index.mjs";
+import { ppmToPng } from "./ppm.mjs";
 
 process.env.OPENUI_TELEMETRY_DISABLED = "1";
 const out = process.argv[2] ?? "docs/images";
 mkdirSync(out, { recursive: true });
 const program = (n) => readFileSync(new URL(`../examples/${n}/program.oui`, import.meta.url), "utf8");
 
-function crc32(buf) {
-  let c, crc = 0xffffffff;
-  for (const b of buf) {
-    c = (crc ^ b) & 0xff;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    crc = (crc >>> 8) ^ c;
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-/** PPM (P6) to PNG, scaled by an integer factor. */
-function ppmToPng(ppm, scale = 2) {
-  const header = ppm.subarray(0, 32).toString("latin1").split(/\s+/);
-  const w = Number(header[1]), h = Number(header[2]);
-  const data = ppm.subarray(ppm.length - w * h * 3);
-  const W = w * scale, H = h * scale;
-  const raw = Buffer.alloc((W * 3 + 1) * H);
-  for (let y = 0; y < H; y++) {
-    const row = y * (W * 3 + 1);
-    for (let x = 0; x < W; x++) {
-      const s = ((Math.floor(y / scale) * w + Math.floor(x / scale)) * 3);
-      data.copy(raw, row + 1 + x * 3, s, s + 3);
-    }
-  }
-  const chunk = (type, body) => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(body.length);
-    const tb = Buffer.concat([Buffer.from(type), body]);
-    const crc = Buffer.alloc(4);
-    crc.writeUInt32BE(crc32(tb));
-    return Buffer.concat([len, tb, crc]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(W, 0);
-  ihdr.writeUInt32BE(H, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
-}
-
-async function scenario(name, fn, opts = {}) {
+// `device`: the example firmware the program runs on, as in the simulator (examples/device_host.h).
+async function scenario(name, fn, { device = "studio", ...opts } = {}) {
   const { transport, sim } = spawnSimulator();
   const gw = createGateway({ transport, ...opts });
   await gw.connect();
+  sim.profile(device);
   const settle = async () => {
     for (let i = 0; i < 4; i++) {
       await new Promise((r) => setTimeout(r, 0));
@@ -113,10 +75,15 @@ await scenario(
     await settle();
     await sim.click("start");
     await settle();
-    await new Promise((r) => setTimeout(r, 1500));
+    // The gateway's recorder counts wall-clock time, the firmware's take timer device time:
+    // advance both together so the two readouts agree.
+    for (let i = 0; i < 15; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      sim.tick(100);
+    }
     gw.render();
   },
-  { tools: rec.tools },
+  { tools: rec.tools, device: "recorder" },
 );
 
 // 4. Form validation: saving with an empty name focuses the field and shows the rule's message.
@@ -127,23 +94,24 @@ await scenario(
     await settle();
     await sim.click("saveTake");
   },
-  { tools: createRecorder().tools },
+  { tools: createRecorder().tools, device: "recorder" },
 );
 
 // 5-9. The standard OpenUI library on the same device: a panel written with it, and the official examples.
 const standard = (file) => readFileSync(new URL(`../examples/standard/${file}.oui`, import.meta.url), "utf8");
-const STD = { library: standardLibrary };
+const STD = { library: standardLibrary, device: "none" };
+const GREENHOUSE = { library: standardLibrary, device: "greenhouse" };
 await scenario("greenhouse-climate", async ({ gw, settle }) => {
   gw.load(program("greenhouse"));
   await settle();
-}, STD);
+}, GREENHOUSE);
 await scenario("greenhouse-watering", async ({ gw, sim, settle }) => {
   gw.load(program("greenhouse"));
   await settle();
   sim.key("next"); // the second tab button
   sim.key("enter");
   sim.tick(40);
-}, STD);
+}, GREENHOUSE);
 await scenario("standard-kpi-cards", async ({ gw, settle }) => {
   gw.load(standard("05-kpi-and-product-cards"));
   await settle();

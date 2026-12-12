@@ -4,7 +4,7 @@
 
 Builder: Aswin Vinod. An entry for the Renderer track of [Burn The Chat](https://www.burnthechat.com/).
 
-**[▶ Try it in your browser](https://aswinwebdev.github.io/openui-lvgl/)**: the real device (LVGL and the C renderer, compiled to WebAssembly) and the OpenUI gateway, running in the page. Stream a panel, drag a slider before the answer finishes, unplug the gateway, paste your own program. No install, no API key; it works on a phone.
+**[▶ Try it in your browser](https://aswinwebdev.github.io/openui-lvgl/)**: the real device (LVGL and the C renderer, compiled to WebAssembly) and the OpenUI gateway, running in the page. Press Stream, drag a slider before the answer finishes, and the page checks on the device that your value and focus survived the rest of the stream; a timeline shows how much of the answer had arrived when each widget appeared. Unplug the gateway, paste your own program. No install, no API key; it works on a phone.
 
 ![A studio light panel mid-stream: the brightness slider is already usable and moved to 48% while the rest of the program is still arriving](docs/images/studio-midstream.png)
 
@@ -22,7 +22,7 @@ It speaks the **standard OpenUI component library**: all 82 components of `openu
 
 ## Results at a glance
 
-Every number below is measured and reproducible with the command next to it. All device results come from the desktop simulator, which runs the same C renderer and LVGL build that firmware would; **nothing has been run on a physical board yet** (see [docs/HARDWARE.md](docs/HARDWARE.md)).
+Every number below is measured and reproducible with the command next to it. Device results come from the desktop simulator, which runs the same C renderer and LVGL build that firmware would, and from ESP32-S3 firmware built with ESP-IDF and run in Espressif's QEMU emulator; **nothing has been run on a physical board yet** (see [docs/HARDWARE.md](docs/HARDWARE.md)).
 
 | What | Result | Reproduce |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ Every number below is measured and reproducible with the command next to it. All
 | Standard OpenUI library (`openuiLibrary` of `@openuidev/react-ui` 0.20.3) | **82/82** components mapped: 73 native widgets, 9 data items drawn by their parent | `make test` → [COVERAGE.md](COVERAGE.md#component-coverage-on-the-device) |
 | The package's official example programs on the device | **6/6** stream one character at a time with 0 OpenUI errors, 0 rejected ops, 0 placeholders, same tree as a whole load | `make test` (`test/standard.test.mjs`) |
 | Device tests (protocol, limits, identity, focus, edit conflicts, charts, tables, tabs, memory) | **148/148** checks, also under ASan + UBSan | `make test`, `make asan` |
-| Gateway and integration tests (incl. a 300-seed diff property test) | **36/36** | `make test` |
+| Gateway and integration tests (incl. a 300-seed diff property test, the demo's firmware profiles, timeline and mid-stream check) | **40/40** | `make test` |
 | The browser demo's device is the same device | the WebAssembly build makes the **same widget tree as the native simulator for all 9 example programs** | `make web`, `make test` (`test/wasm.test.mjs`) |
 | The renderer as a firmware library | a plain CMake firmware project builds LVGL + `openui_lvgl` with `add_subdirectory()` and completes the handshake | `make cmake-check` |
 | Protocol fuzzing, ASan + UBSan | 20 000 iterations, 0 reports, heap back to baseline after each reset | `make asan` |
@@ -42,6 +42,7 @@ Every number below is measured and reproducible with the command next to it. All
 | Native key press → change event at the gateway | median **11.5 ms**, p95 17.5 ms (the device polls input every 16 ms) | same |
 | Final tree identical for every chunking | yes, all three benchmarked programs | same |
 | Renderer code size, Cortex-M4F `-Os` | **25.4 KiB** (26 015 bytes) code, 0 bytes static RAM | `make size` |
+| ESP32-S3 firmware (ESP-IDF 5.5.6, `-Os`), run in Espressif's QEMU | boots, answers `HELLO` over its UART, builds the streamed studio panel (10 widgets, 0 rejected ops) and sends key presses made mid-stream back to the gateway. The renderer is **19.0 KiB** of it (18 224 B code, 1 265 B read-only data, 0 B RAM); the whole image is 529 KiB; peak LVGL heap 37.6 KiB. Emulated: no timing is claimed | `make esp32`, `make esp32-qemu` → [reports/esp32s3-qemu.json](reports/esp32s3-qemu.json) |
 | RAM `oui_create()` reserves (defaults: 128 widgets) | 18.7 KiB (19 198 bytes) of the LVGL heap, 116 B per widget slot | `make size` |
 | Peak LVGL heap, studio panel at 480×320 (incl. LVGL, theme, host UI) | 54.4 KiB (`LV_MEM_SIZE` 128 KiB) | `make bench` |
 
@@ -58,7 +59,7 @@ Every image is a real LVGL frame from the simulator (`node tools/snapshots.mjs`)
 
 ## Quick start
 
-Needs macOS or Linux (Windows: WSL2), a C compiler, GNU Make, curl, tar and Node.js 22 or newer. Verified on macOS 27 (Apple M4, Apple clang 21, Node 22.22) from a clean copy; Linux is what `.github/workflows/ci.yml` runs on Ubuntu once the repository is pushed, and has not been run yet.
+Needs macOS or Linux (Windows: WSL2), a C compiler, GNU Make, curl, tar and Node.js 22 or newer. Verified on macOS 27 (Apple M4, Apple clang 21) from a clean clone of the public repository; on Linux, `.github/workflows/ci.yml` runs `make check`, `make cmake-check` and `make bench` on Ubuntu for every push.
 
     make deps    # pinned LVGL 9.2.2 (SHA-256 checked) and the locked npm packages; about 70 MB
     make         # builds the device simulator and the C tests (a few seconds)
@@ -74,9 +75,15 @@ The browser demo builds with [Emscripten](https://emscripten.org) (`brew install
 
 `.github/workflows/pages.yml` builds and publishes it with GitHub Pages on every push to `main` (enable Pages with "GitHub Actions" as the source).
 
+The ESP32-S3 firmware ([examples/esp32s3-qemu](examples/esp32s3-qemu)) builds with [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) 5.3 or newer and runs in Espressif's QEMU (`idf_tools.py install qemu-xtensa`), with the gateway on the emulated UART and the panel in a window:
+
+    . $IDF_PATH/export.sh
+    make esp32       # firmware, size reports and the QEMU flash image
+    make esp32-qemu  # boot it in QEMU and stream the studio light to it
+
 ### Try the demo
 
-In the simulator page, choose **Studio light**, pick a chunking (one character is the most demanding) and press **Stream**. The replay is deliberately throttled and labelled as a replay.
+In the simulator page, choose **Studio light**, pick a chunking (one character is the most demanding) and press **Stream**. The replay is deliberately throttled and labelled as a replay. The "Try this" strip above the screen walks through the core claim and ticks itself off: change a control while the answer arrives, and when the stream ends the page reads the device's widget tree and focus to confirm your value and focus were kept. The timeline under the screen places every widget at the share of the answer that had arrived when it appeared. Each panel program runs on its own example firmware (a key light, a greenhouse fan with vents and a pump, a recorder light); the standard examples run on a bare device that gives them the whole screen.
 
 1. As soon as the brightness slider appears, click the device screen and press **→** (or turn the mouse wheel, which is the encoder). The lamp on the left changes at once: that is the firmware callback, on the device.
 2. Keep pressing while the rest arrives: new cards are inserted above and below, and the slider keeps its value and focus.
@@ -141,7 +148,7 @@ The renderer is two C11 files and one header, with no libc calls beyond `string.
 - **PlatformIO**: `lib_deps = https://github.com/AswinWebDev/openui-lvgl` ([library.json](library.json)).
 - **Anything else**: compile `src/openui_lvgl.c` and `src/oui_widgets.c` with `include/` and `src/` on the include path.
 
-The ESP-IDF and PlatformIO manifests have not been built here (no board or toolchain); the CMake path has.
+The CMake path is built by `make cmake-check`, and the ESP-IDF component by `make esp32` ([examples/esp32s3-qemu](examples/esp32s3-qemu) uses this repository as a component through the component manager); the PlatformIO manifest has not been built here.
 
 ```c
 #include "openui_lvgl.h"
@@ -170,7 +177,7 @@ for (;;) {                                    /* your main loop */
 }
 ```
 
-[examples/device_host.c](examples/device_host.c) is the example firmware glue (the lamp and tally preview in the simulator). The wire format is specified in [PROTOCOL.md](PROTOCOL.md).
+[examples/device_host.c](examples/device_host.c) is the example firmware glue (the lamp, fan and recorder previews in the simulator), and [examples/esp32s3-qemu/main/main.c](examples/esp32s3-qemu/main/main.c) a complete ESP32-S3 firmware around it: display flush, UART feed, keypad. The wire format is specified in [PROTOCOL.md](PROTOCOL.md).
 
 ## How streaming works
 
@@ -191,11 +198,12 @@ for (;;) {                                    /* your main loop */
 | `host/` | The gateway: runtime driving, tree builder, mirror diff, protocol, the panel library, font fitting, transports, replay, model adapter |
 | `host/standard/` | The standard OpenUI library: ported signatures (generated by `tools/port-standard-library.py`) and the native mapping of all 82 components |
 | `sim/` | Simulator: native LVGL process (`oui_sim.c`, also built to WebAssembly), the session shared by the local server and the browser demo (`session.mjs`), the page (`web/`) |
-| `examples/` | Studio light (with an edit patch), recording timer (with its tools), greenhouse (standard library), the six official standard-library examples (`standard/`), example firmware glue |
+| `examples/` | Studio light (with an edit patch), recording timer (with its tools), greenhouse (standard library), the six official standard-library examples (`standard/`), example firmware glue, the ESP32-S3 firmware (`esp32s3-qemu/`) |
 | `conformance/` | Runner for the pinned official fixtures (`upstream/`), the fixture library mapping, the feature matrix |
 | `test/` | C device tests and fuzzer, JS unit, property and native integration tests |
 | `bench/`, `reports/` | Streaming measurements and generated reports |
-| `tools/` | Cortex-M size report, screenshot renderer, standard library port, web demo builder and static server, CMake consumer |
+| `tools/` | Cortex-M size report, screenshot renderer, standard library port, web demo builder and static server, CMake consumer, the ESP32-S3 QEMU bridge (`esp32-qemu.mjs`) |
+| `video/` | The promo video, generated: device shots captured frame by frame from the simulator, a stage page rendered in headless Chrome, narration and sound from ElevenLabs (`node video/render.mjs`; [video/README.md](video/README.md)) |
 | `proof/` | The original flat-stack proof this started from (`make proof`) |
 | `docs/` | Hardware status and porting, submission copy, video script |
 

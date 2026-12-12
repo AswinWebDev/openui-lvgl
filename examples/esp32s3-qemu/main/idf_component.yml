@@ -1,0 +1,8 @@
+dependencies:
+  idf: ">=5.3"
+  lvgl/lvgl: "~9.2.2"
+  espressif/esp_lcd_qemu_rgb: "^1"
+  # The renderer itself: this repository's root is an ESP-IDF component. A local component
+  # is named after its folder, so this key is the repository's folder name (git clone's default).
+  openui-lvgl:
+    path: ../../..

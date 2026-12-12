@@ -4,6 +4,7 @@
 // runs it against the native device process, the static web demo
 // (sim/web/local.mjs) against the device compiled to WebAssembly.
 import { createGateway } from "../host/gateway.mjs";
+import { decodeDeviceLine } from "../host/protocol.mjs";
 import { lvglPrompt } from "../host/library.mjs";
 import { streamCompletion } from "../host/model.mjs";
 import { chunkers } from "../host/replay.mjs";
@@ -38,6 +39,10 @@ export function createSession(o) {
   let lastLatency = null;
   let state = { id: 0, program: null, text: "", sent: 0, mode: "statement", cps: 60, state: "idle", unplugged: false, kind: "replay" };
   let abort = null;
+  // The demo's "try this": a control operated while the answer is still arriving, checked
+  // on the device when the stream ends (same value, still focused). Also feeds the timeline.
+  let trial = { id: 0, t0: 0, inputs: [], adjusted: null };
+  let timelineSent = { id: -1, n: -1, inputs: -1 };
 
   const markInput = () => {
     if (state.unplugged) return;
@@ -52,6 +57,7 @@ export function createSession(o) {
     onError: (errors) => broadcast("errors", errors),
     onDeviceError: (e) => broadcast("log", { level: "warn", text: `device rejected ${e.op} ${e.id}: ${e.code}` }),
     onWire: (w) => {
+      if (w.dir === "in" && w.line.startsWith("EV ") && state.state === "streaming") noteStreamInput(w.line);
       if (w.dir === "in" && w.line.startsWith("EV ") && lastInputAt != null) {
         const ms = performance.now() - lastInputAt;
         lastInputAt = null;
@@ -61,6 +67,36 @@ export function createSession(o) {
       if (wireBuf.length > 400) wireBuf = wireBuf.slice(-400);
     },
   });
+
+  function noteStreamInput(line) {
+    const ev = decodeDeviceLine(line);
+    if (ev.type !== "EV" || trial.id !== state.id) return;
+    const w = gw.timeline().find((t) => t.id === ev.id);
+    const at = { chars: state.sent, ms: +(performance.now() - trial.t0).toFixed(1), label: w?.label || w?.key || w?.kind || "", event: ev.event };
+    if (trial.inputs.length < 64) trial.inputs.push(at);
+    if (ev.event !== "change" || !w?.key) return;
+    const first = !trial.adjusted;
+    trial.adjusted = { id: ev.id, key: w.key, label: w.label || w.key, kind: w.kind, value: ev.value, chars: state.sent, widgetsBefore: gw.timeline().length, movedFocus: false };
+    if (first) broadcast("trial", { step: "adjusted", stream: state.id, ...trial.adjusted, total: state.text.length });
+  }
+
+  // When the stream ends: is the control the user operated still focused, with their value?
+  async function verifyTrial(id) {
+    const a = trial.adjusted;
+    if (!a || trial.id !== id) return;
+    try {
+      await gw.settled().catch(() => {});
+      const [focus, tree] = await Promise.all([sim.focus(), sim.dump()]);
+      const node = findKey(tree, a.key);
+      const widgetsAfter = gw.timeline().length - a.widgetsBefore;
+      broadcast("trial", {
+        step: "verified", stream: id, key: a.key, label: a.label, kind: a.kind, shown: shownValue(node), sentValue: a.value,
+        keptValue: node != null && same(node.value, a.value), keptFocus: focus.key === a.key, movedFocus: a.movedFocus, widgetsAfter, chars: a.chars, total: state.text.length,
+      });
+    } catch {
+      /* the device restarted */
+    }
+  }
 
   function sourceState() {
     return {
@@ -73,6 +109,7 @@ export function createSession(o) {
       unplugged: state.unplugged,
       kind: state.kind,
       library: state.library ?? "lvgl",
+      stream: state.id,
       edit: !!programs.find((p) => p.id === state.program)?.edit,
     };
   }
@@ -88,6 +125,9 @@ export function createSession(o) {
     if (state.unplugged) await replug();
     if (program === "recording-timer") recorder.reset();
     state = { ...state, id: state.id + 1, program: p ? program : "custom", library, text: src, sent: 0, mode, cps, state: "streaming", kind: "replay" };
+    trial = { id: state.id, t0: performance.now(), inputs: [], adjusted: null };
+    // Each panel program runs on its own example firmware; other programs on a bare device.
+    sim.profile?.(p?.device ?? (library === "lvgl" ? "studio" : "none"));
     const chunks = chunkers[mode](src, { seed: Date.now() & 0xffff });
     gw.begin();
     broadcast("source", sourceState());
@@ -102,6 +142,7 @@ export function createSession(o) {
     gw.end();
     state.state = "done";
     broadcast("source", sourceState());
+    verifyTrial(state.id);
   }
 
   async function askModel(prompt, library = "standard") {
@@ -113,6 +154,8 @@ export function createSession(o) {
     gw.library = LIBRARIES[library];
     if (state.unplugged) await replug();
     state = { ...state, id: state.id + 1, program: "model", library, text: "", sent: 0, state: "streaming", kind: "model" };
+    trial = { id: state.id, t0: performance.now(), inputs: [], adjusted: null };
+    sim.profile?.(library === "lvgl" ? "studio" : "none");
     gw.begin();
     broadcast("source", sourceState());
     try {
@@ -124,6 +167,7 @@ export function createSession(o) {
       }
       gw.end();
       state.state = "done";
+      verifyTrial(state.id);
     } catch (e) {
       if (ctl.signal.aborted) return;
       gw.cancel();
@@ -174,6 +218,11 @@ export function createSession(o) {
     try {
       const [stats, host] = await Promise.all([sim.stats(), sim.host()]);
       broadcast("metrics", { gateway: gw.stats(), device: stats, host, inputToEventMs: lastLatency, screen: { w: W, h: H } });
+      const tl = gw.timeline();
+      if (timelineSent.id !== state.id || timelineSent.n !== tl.length || timelineSent.inputs !== trial.inputs.length) {
+        timelineSent = { id: state.id, n: tl.length, inputs: trial.inputs.length };
+        broadcast("timeline", { stream: state.id, total: state.text.length, kind: state.kind, cps: state.cps, items: tl, inputs: trial.inputs });
+      }
       if (wireBuf.length) {
         broadcast("wire", wireBuf);
         wireBuf = [];
@@ -184,6 +233,8 @@ export function createSession(o) {
   }, 250);
 
   async function onInput(m) {
+    // After the "try this" change, a Tab or a press elsewhere is the user moving focus, not the stream.
+    if (trial.adjusted && ((m.type === "key" && (m.name === "next" || m.name === "prev")) || (m.type === "ptr" && m.pressed))) trial.adjusted.movedFocus = true;
     switch (m.type) {
       case "ptr":
         sim.pointer(Math.max(0, Math.min(W - 1, m.x)), Math.max(0, Math.min(H - 1, m.y)), !!m.pressed);
@@ -262,4 +313,22 @@ export function createSession(o) {
       abort?.abort();
     },
   };
+}
+
+function findKey(nodes, key) {
+  for (const n of nodes ?? []) {
+    if (n.key === key) return n;
+    const hit = findKey(n.children, key);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+// Device values: numbers are scaled by 10^dec, toggles are true/false in the dump and 0/1 on the wire.
+const same = (a, b) => (typeof a === "boolean" ? Number(a) : a) === (typeof b === "boolean" ? Number(b) : b);
+function shownValue(n) {
+  if (!n) return null;
+  if (typeof n.value === "boolean") return n.value ? "on" : "off";
+  if (typeof n.value === "number") return (n.dec ? (n.value / 10 ** n.dec).toFixed(n.dec) : String(n.value)) + (n.unit ?? "");
+  return n.value == null ? null : `"${n.value}"`;
 }
