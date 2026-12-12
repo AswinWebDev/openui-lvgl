@@ -34,7 +34,7 @@ Reference implementations: encoder in `host/protocol.mjs` and `host/sync.mjs`, d
 | --- | --- |
 | `READY 1 nodes=N depth=D text=T line=L opts=O w=W h=H seq=S charset=C kinds=k1,k2,...` | Limits and the widget kinds this firmware supports. `w`/`h` are the mount point's content size, `seq` the last event number, `charset` what the fonts can draw (`ascii`, `latin1` or `utf8`; absent means `ascii`). |
 | `ACK n` | Batch `n` has been applied. |
-| `EV seq id click` | A button was activated (pointer, keypad Enter or encoder push). |
+| `EV seq id click` | A button or a pad was activated (pointer, keypad Enter or encoder push; a pad also by an arrow key). A pad sends its direction as a `change` first. |
 | `EV seq id change value` | An input changed: a number (scaled integer, see `range`), `0`/`1`, or a string. Changes are coalesced: at most one per input per `oui_poll()` call, and pending changes are always sent before a click. |
 | `ERR code op id` | An operation was rejected and nothing was changed. Codes: `syntax`, `op`, `id`, `exists`, `parent`, `depth`, `nodes`, `text`, `cycle`, `kind`, `prop`, `value`, `memory`, `line`. |
 | `PONG n` | Reply to `PING`. |
@@ -61,6 +61,12 @@ Every node accepts `key "text"` (the semantic id the firmware hook receives: the
 | `metric` | two labels | `label`, `value "…"`, `color` | — |
 | `diag` | bordered label | `text` | — (diagnostics) |
 | `divider` | 1 px rule | — | — |
+| `chart` | `lv_chart` with a legend | `type line\|bar\|area`, `points n` (≤ 64), `range min max`, `nseries n`, `s0`…`s3 v v …` (scaled integers, `none` for a gap), `labels "…" …`, `legend "…" …`, `height px` | — |
+| `pie` | arcs drawn by the device | `slices "label" n "label" n …` (≤ 8), `donut 0\|1` | — |
+| `table` | `lv_table` | `cols n` (≤ 8), `rows n` (rows to keep, header included), `r0`…`r63 "cell" …` (`r0` is the header) | — |
+| `tabs` | tab buttons and pages | `titles "…" …`, `selected n`; a container: its children are the pages, one per title | — (switching is local) |
+| `matrix` | one `lv_obj` that draws its cells (no object per cell) | `cols n`, `rows n` (each ≤ 32; a resize keeps the cells both sizes share), `cell px` (pitch, 4–48), `shape square\|dot`, `pal "color" …` (≤ 9; colours for the digits 1–9, defaults where missing), `r0`…`r31 "digits"` (one character per cell: `0`, `.` or a space is unlit, `1`–`9` a palette colour; a short row is padded with unlit cells). A changed row redraws only that row | — |
+| `pad` | `lv_buttonmatrix`: four arrows round a centre button | `center "…"` (the centre label, < 16 bytes) | `up`, `down`, `left`, `right` or `ok`: each press sends `change` with its direction, then `click`. Arrow keys (and an encoder turned in edit mode) press a direction at once; Enter, an encoder push and the centre button press `ok`; holding an arrow repeats it. Any other text from `VAL` reads as no direction |
 
 `range min max step dec` is fixed point: `range 0 100 5 2` is 0.00 to 1.00 in steps of 0.05. The device keeps at most 100 000 steps and `dec` ≤ 6.
 

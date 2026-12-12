@@ -39,6 +39,7 @@ const copyTree = (dir, to, keep) => {
 for (const f of ["app.js", "style.css", "local.mjs", "device-wasm.mjs"]) copy(`sim/web/${f}`);
 copy("sim/session.mjs");
 copy("examples/recording-timer/recorder.mjs");
+copy("examples/stackfall/stackfall.mjs");
 copyTree("host", "host", (n) => n.endsWith(".mjs") || n === "LICENSE.upstream");
 copy("build-web/oui-sim.mjs", "sim/web/oui-sim.mjs");
 copy("build-web/oui-sim.wasm", "sim/web/oui-sim.wasm");

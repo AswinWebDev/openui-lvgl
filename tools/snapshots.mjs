@@ -9,6 +9,7 @@ import path from "node:path";
 import { createGateway } from "../host/gateway.mjs";
 import { spawnSimulator } from "../host/sim.mjs";
 import { createRecorder } from "../examples/recording-timer/recorder.mjs";
+import { createStackfall } from "../examples/stackfall/stackfall.mjs";
 import { standardLibrary } from "../host/standard/index.mjs";
 import { ppmToPng } from "./ppm.mjs";
 
@@ -124,3 +125,33 @@ await scenario("standard-form", async ({ gw, settle }) => {
   gw.load(standard("03-form-with-validation"));
   await settle();
 }, STD);
+
+// 10-11. Games written as OpenUI programs (examples/tic-tac-toe, examples/stackfall).
+await scenario("game-tic-tac-toe", async ({ sim, gw, settle }) => {
+  gw.load(program("tic-tac-toe"));
+  await settle();
+  for (const cell of ["c0", "c8", "c6"]) {
+    await sim.click(cell); // X forks: the computer can block only one line
+    await settle();
+  }
+}, { device: "none" });
+
+let clock = 0;
+const stackfall = createStackfall({ seed: 2026, now: () => clock });
+await scenario("game-stackfall", async ({ gw, sim, settle }) => {
+  gw.load(program("stackfall"));
+  await settle();
+  // Drop eight pieces across the well, as a player would, then catch the ninth mid-fall.
+  const move = (dir) => stackfall.tools.stackfall_move({ dir });
+  await move("right"); // starts the game
+  for (const [target, turns] of [[0, 0], [6, 1], [2, 0], [4, 1], [0, 1], [5, 0], [3, 0], [1, 1]]) {
+    const piece = stackfall.state.piece;
+    for (let i = 0; i < turns; i++) await move("up");
+    for (let i = 0; i < 8 && piece.col !== target; i++) await move(piece.col > target ? "left" : "right");
+    for (let i = 0; i < 20 && stackfall.state.piece === piece; i++) await move("down");
+  }
+  for (let i = 0; i < 4; i++) await move("down");
+  for (let i = 0; i < 12 && (await sim.focus()).key !== "move"; i++) sim.key("next");
+  await new Promise((r) => setTimeout(r, 250)); // the program's Query polls the engine every 0.1 s
+  await settle();
+}, { device: "none", tools: stackfall.tools });

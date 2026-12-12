@@ -1,0 +1,39 @@
+$board = ["", "", "", "", "", "", "", "", ""]
+$pick = -1
+$cpu = true
+$xWins = 0
+$oWins = 0
+$draws = 0
+root = Stack([title, Stack([grid, side], "row", 12)])
+title = Text("Tic-tac-toe", "title")
+cells = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
+winner = @First(@Filter(@Each(lines, "line", $board[line[0]] != "" && $board[line[0]] == $board[line[1]] && $board[line[0]] == $board[line[2]] ? $board[line[0]] : ""), "", "!=", ""))
+filled = @Count(@Filter($board, "", "!=", ""))
+over = winner != null || filled == 9
+turn = filled % 2 == 0 ? "X" : "O"
+placed = @Each(cells, "p", p == $pick ? turn : $board[p])
+wins = @Each(cells, "w", @Sum(@Each(lines, "wl", (wl[0] == w || wl[1] == w || wl[2] == w) && (wl[0] == w || $board[wl[0]] == "O") && (wl[1] == w || $board[wl[1]] == "O") && (wl[2] == w || $board[wl[2]] == "O"))))
+blocks = @Each(cells, "b", @Sum(@Each(lines, "bl", (bl[0] == b || bl[1] == b || bl[2] == b) && (bl[0] == b || $board[bl[0]] == "X") && (bl[1] == b || $board[bl[1]] == "X") && (bl[2] == b || $board[bl[2]] == "X"))))
+prefer = [3, 1, 3, 1, 4, 1, 3, 1, 3]
+best = @First(@Sort(@Each(cells, "c", {cell: c, score: $board[c] != "" ? -1 : 100 * wins[c] + 10 * blocks[c] + prefer[c]}), "score", "desc")).cell
+reply = @Each(cells, "r", r == best ? "O" : $board[r])
+play = Action([@Set($board, placed), @Set($board, $cpu && !over && turn == "O" ? reply : $board), @Set($xWins, winner == "X" ? $xWins + 1 : $xWins), @Set($oWins, winner == "O" ? $oWins + 1 : $oWins), @Set($draws, winner == null && filled == 9 ? $draws + 1 : $draws)])
+grid = Card([row0, row1, row2])
+row0 = Stack([c0, c1, c2], "row", 6)
+row1 = Stack([c3, c4, c5], "row", 6)
+row2 = Stack([c6, c7, c8], "row", 6)
+c0 = Button($board[0] || " ", Action([@Set($pick, 0), play]), $board[0] == "O" ? "danger" : $board[0] == "X" ? "primary" : "secondary", $board[0] != "" || over)
+c1 = Button($board[1] || " ", Action([@Set($pick, 1), play]), $board[1] == "O" ? "danger" : $board[1] == "X" ? "primary" : "secondary", $board[1] != "" || over)
+c2 = Button($board[2] || " ", Action([@Set($pick, 2), play]), $board[2] == "O" ? "danger" : $board[2] == "X" ? "primary" : "secondary", $board[2] != "" || over)
+c3 = Button($board[3] || " ", Action([@Set($pick, 3), play]), $board[3] == "O" ? "danger" : $board[3] == "X" ? "primary" : "secondary", $board[3] != "" || over)
+c4 = Button($board[4] || " ", Action([@Set($pick, 4), play]), $board[4] == "O" ? "danger" : $board[4] == "X" ? "primary" : "secondary", $board[4] != "" || over)
+c5 = Button($board[5] || " ", Action([@Set($pick, 5), play]), $board[5] == "O" ? "danger" : $board[5] == "X" ? "primary" : "secondary", $board[5] != "" || over)
+c6 = Button($board[6] || " ", Action([@Set($pick, 6), play]), $board[6] == "O" ? "danger" : $board[6] == "X" ? "primary" : "secondary", $board[6] != "" || over)
+c7 = Button($board[7] || " ", Action([@Set($pick, 7), play]), $board[7] == "O" ? "danger" : $board[7] == "X" ? "primary" : "secondary", $board[7] != "" || over)
+c8 = Button($board[8] || " ", Action([@Set($pick, 8), play]), $board[8] == "O" ? "danger" : $board[8] == "X" ? "primary" : "secondary", $board[8] != "" || over)
+side = Stack([status, score, vs, again])
+status = Text(winner ? winner + " wins!" : filled == 9 ? "Draw" : $cpu && turn == "X" ? "Your move (X)" : turn + " to play", "heading")
+score = Card([Stack([Metric("X", $xWins), Metric("O", $oWins), Metric("Draws", $draws)], "row")])
+vs = Switch("cpu", "Computer plays O", $cpu)
+again = Button("New game", @Reset($board, $pick), "secondary")

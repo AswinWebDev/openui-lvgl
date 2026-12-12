@@ -41,6 +41,7 @@ typedef struct {
 #define OUI_KIND_VALUE 0x02     /* has a user-editable value (VAL, change events) */
 #define OUI_KIND_TEXT 0x04      /* the value is text, not a number */
 #define OUI_KIND_FILL 0x08      /* takes the full width of a column parent */
+#define OUI_KIND_FIXED 0x10     /* keeps the size it gives itself, even in a row */
 
 /* Node flags. */
 #define OUI_N_PENDING 0x01 /* a coalesced change waits for oui_poll() */

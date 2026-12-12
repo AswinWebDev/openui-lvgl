@@ -165,6 +165,30 @@ component(
   lvgl.indicator(),
 );
 
+component(
+  "Matrix",
+  "A grid of lit cells, like an LED matrix: a game board, a tray or seat map, a status grid. Each row is a string with one character per cell: 0 or . is off, 1-9 lights it in that palette colour.",
+  {
+    rows: z.array(z.string()),
+    palette: z.array(color).optional().describe("Colours for the digits 1-9"),
+    cell: z.number().optional().describe("Cell size in pixels (default 12)"),
+    shape: z.enum(["square", "dot"]).optional(),
+  },
+  lvgl.matrix(),
+);
+
+component(
+  "Pad",
+  'A direction pad (arrows round a centre button) for jogging, steering or playing. Each press writes "up", "down", "left", "right" or "ok" to value, then runs action. Works with touch, arrow keys and an encoder.',
+  {
+    name: z.string(),
+    value: reactive(z.string().optional()),
+    action: action().optional(),
+    center: z.string().optional().describe('Label of the centre button (default "OK")'),
+  },
+  lvgl.pad(),
+);
+
 component("Spinner", "A busy indicator.", { label: z.string().optional() }, lvgl.spinner());
 component("Divider", "A thin horizontal rule.", {}, lvgl.divider());
 
@@ -173,8 +197,8 @@ export const lvglLibrary = createLibrary({
   components: Object.values(C),
   componentGroups: [
     { name: "Layout", components: ["Stack", "Card", "Form", "Divider"] },
-    { name: "Display", components: ["Text", "Metric", "Tag", "Progress", "Indicator", "Spinner"] },
-    { name: "Input", components: ["Button", "Slider", "Knob", "Switch", "Checkbox", "Input", "Select", "SelectItem", "List"] },
+    { name: "Display", components: ["Text", "Metric", "Tag", "Progress", "Indicator", "Spinner", "Matrix"] },
+    { name: "Input", components: ["Button", "Slider", "Knob", "Switch", "Checkbox", "Input", "Select", "SelectItem", "List", "Pad"] },
   ],
   root: "Stack",
 });

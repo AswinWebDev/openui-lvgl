@@ -24,7 +24,7 @@ const labelOf = (d) => {
 const COMMON_DEFAULTS = { grow: 0, disabled: false, hidden: false };
 
 /** Props sent as bare keywords rather than quoted strings. */
-const WORD_PROPS = new Set(["dir", "style", "align", "cross", "variant", "mode", "color", "type"]);
+const WORD_PROPS = new Set(["dir", "style", "align", "cross", "variant", "mode", "color", "type", "shape"]);
 
 /** The wire form of a prop value; also the mirror's comparison key. */
 export function propToken(prop, v) {

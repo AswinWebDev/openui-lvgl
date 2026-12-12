@@ -10,6 +10,7 @@ import { streamCompletion } from "../host/model.mjs";
 import { chunkers } from "../host/replay.mjs";
 import { detectLibrary, LIBRARIES, standardPrompt } from "../host/standard/index.mjs";
 import { createRecorder } from "../examples/recording-timer/recorder.mjs";
+import { createStackfall } from "../examples/stackfall/stackfall.mjs";
 
 const PROMPTS = { lvgl: () => lvglPrompt(), standard: () => standardPrompt() };
 const KEYS = new Set(["up", "down", "left", "right", "enter", "esc", "next", "prev", "backspace", "del", "home", "end"]);
@@ -34,6 +35,7 @@ export function createSession(o) {
   const H = o.screen.h;
   let programs = o.programs;
   const recorder = createRecorder();
+  const stackfall = createStackfall();
   let wireBuf = [];
   let lastInputAt = null;
   let lastLatency = null;
@@ -52,7 +54,7 @@ export function createSession(o) {
 
   const gw = createGateway({
     transport: o.transport,
-    tools: recorder.tools,
+    tools: { ...recorder.tools, ...stackfall.tools },
     onAction: (e) => broadcast("action", e),
     onError: (errors) => broadcast("errors", errors),
     onDeviceError: (e) => broadcast("log", { level: "warn", text: `device rejected ${e.op} ${e.id}: ${e.code}` }),
@@ -124,6 +126,7 @@ export function createSession(o) {
     gw.library = LIBRARIES[library];
     if (state.unplugged) await replug();
     if (program === "recording-timer") recorder.reset();
+    if (program === "stackfall") stackfall.reset();
     state = { ...state, id: state.id + 1, program: p ? program : "custom", library, text: src, sent: 0, mode, cps, state: "streaming", kind: "replay" };
     trial = { id: state.id, t0: performance.now(), inputs: [], adjusted: null };
     // Each panel program runs on its own example firmware; other programs on a bare device.

@@ -247,6 +247,33 @@ function library(t) {
   $("names").innerHTML = NAMES.map((n, i) => (i < k ? `<b>${n}</b>` : n)).join(" ");
 }
 
+// ─── Games: tic-tac-toe played by taps, Stackfall by the pad's arrow keys ───
+function games(t) {
+  const s = scene("games");
+  if (!s) return;
+  const l = t - s.start;
+  show($("sc-games"), span(t, s.start, s.start + s.dur));
+  if (l < -0.5 || l > s.dur + 0.5) return;
+  const T = DATA.shots.ttt, S = DATA.shots.stackfall;
+  const ti = Math.min(T.frames.length - 1, Math.floor(Math.max(0, l) * FPS));
+  const si = Math.min(S.frames.length - 1, Math.floor(Math.max(0, l) * FPS));
+  setImg($("imgT"), `/build-video/device/ttt/${pad(ti)}.png`);
+  setImg($("imgS"), `/build-video/device/stackfall/${pad(si)}.png`);
+  // A ring where the last tap landed, fading out.
+  let tapAt = -1;
+  for (let i = ti; i >= 0 && i > ti - 14; i--) if (T.frames[i].taps) { tapAt = i; break; }
+  const tap = $("tapT");
+  if (tapAt >= 0) {
+    const p = T.frames[tapAt].taps[0], k = 768 / 480, since = ti - tapAt;
+    Object.assign(tap.style, { left: `${18 + k * p.x}px`, top: `${18 + k * p.y}px`, transform: `scale(${0.7 + 0.5 * (since / 14)})` });
+    show(tap, 1 - since / 14);
+  } else show(tap, 0);
+  // The keys the player pressed in the last few frames.
+  const lit = new Set();
+  for (let i = si; i >= 0 && i > si - 3; i--) for (const k of S.frames[i].keys) lit.add(k.split("*")[0]);
+  for (const el of $("padKeys").children) el.className = lit.has(el.dataset.k) ? "on" : "";
+}
+
 function esp32(t) {
   const s = scene("esp32");
   const l = t - s.start;
@@ -317,6 +344,7 @@ window.renderFrame = async function renderFrame(t) {
   title(t);
   studio(t);
   library(t);
+  games(t);
   esp32(t);
   proof(t);
   end(t);

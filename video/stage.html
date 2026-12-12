@@ -83,6 +83,18 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; backgro
 .names { position: absolute; left: 120px; right: 120px; top: 880px; text-align: center; font: 21px var(--mono); color: #4b5565; word-spacing: 8px; line-height: 1.5; }
 .names b { color: var(--text); font-weight: 500; }
 
+/* Games */
+.duo { position: absolute; left: 0; right: 0; top: 168px; display: flex; justify-content: center; gap: 70px; }
+.gm { display: flex; flex-direction: column; align-items: center; }
+.device.sm { position: relative; padding: 18px; border-radius: 28px; }
+.device.sm img { width: 768px; height: 512px; image-rendering: auto; }
+.gm .cap { margin-top: 22px; font-size: 26px; color: var(--dim); }
+.gm .cap b { color: var(--text); }
+.tap { position: absolute; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; border: 4px solid var(--accent); box-shadow: 0 0 30px rgba(245,165,36,.7); opacity: 0; }
+.keys { display: flex; gap: 14px; margin-top: 18px; }
+.keys span { width: 58px; height: 58px; border-radius: 12px; display: grid; place-items: center; font-size: 30px; font-weight: 700; color: #6b7484; background: linear-gradient(#232831, #171a20); border: 2px solid #343c48; border-bottom-width: 5px; }
+.keys span.on { color: #fff; border-color: var(--accent); box-shadow: 0 0 22px rgba(245,165,36,.55); transform: translateY(3px); border-bottom-width: 2px; }
+
 /* ESP32-S3 */
 .board { position: absolute; left: 110px; top: 160px; padding: 26px; border-radius: 26px; background: linear-gradient(135deg, #0f3b2f, #0a2a22); border: 1px solid #1f5c4a; box-shadow: 0 40px 120px rgba(0,0,0,.7); }
 .board img { display: block; width: 960px; height: 640px; image-rendering: pixelated; border-radius: 6px; background: #000; }
@@ -156,6 +168,15 @@ html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; backgro
       <div class="mini"><img id="imgC" alt=""><div>Form with validation</div></div>
     </div>
     <div class="names" id="names"></div>
+  </section>
+
+  <section class="scene" id="sc-games">
+    <div class="headline">Games, written as <span>OpenUI</span> programs</div>
+    <div class="duo">
+      <div class="gm"><div class="device sm"><img id="imgT" alt=""><div class="tap" id="tapT"></div></div><div class="cap"><b>Tic-tac-toe</b> · the rules and the opponent are OpenUI Lang</div></div>
+      <div class="gm"><div class="device sm"><img id="imgS" alt=""></div><div class="cap"><b>Stackfall</b> · a native LED matrix, steered with a pad</div>
+        <div class="keys" id="padKeys"><span data-k="left">←</span><span data-k="up">↑</span><span data-k="right">→</span><span data-k="down">↓</span></div></div>
+    </div>
   </section>
 
   <section class="scene" id="sc-esp32">

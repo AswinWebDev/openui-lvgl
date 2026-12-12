@@ -1,0 +1,14 @@
+$move = ""
+root = Stack([well, side], "row", 16)
+game = Query("stackfall_state", {}, {rows: [], next: [], score: 0, lines: 0, level: 1, best: 0, state: "ready"}, 0.1)
+colors = ["teal", "cyan", "lime", "amber", "orange", "pink", "purple", "red", "grey"]
+well = Matrix(game.rows, colors, 18, "dot")
+side = Stack([title, status, scores, Stack([pad, Stack([Text("Next", "caption"), preview, again])], "row", 12)])
+title = Text("Stackfall", "title")
+status = Text(game.state == "ready" ? "Press an arrow to start" : game.state == "over" ? "Game over" : "Level " + game.level, game.state == "over" ? "warning" : "muted")
+scores = Stack([Metric("Score", game.score), Metric("Rows", game.lines), Metric("Best", game.best)], "row")
+pad = Pad("move", $move, Action([@Run(push), @Run(game)]), "↻")
+push = Mutation("stackfall_move", {dir: $move})
+preview = Matrix(game.next, colors, 14, "dot")
+again = Button("New game", Action([@Run(restart), @Run(game)]), "secondary")
+restart = Mutation("stackfall_new", {})

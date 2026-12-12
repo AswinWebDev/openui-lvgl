@@ -15,7 +15,9 @@ import { DeviceMirror, valueToken } from "./sync.mjs";
 import { buildDeviceTree, pendingStatement, programValue } from "./tree.mjs";
 
 // Widgets a user can operate as soon as they appear (the "first usable control").
-const INTERACTIVE_KINDS = new Set(["slider", "knob", "switch", "check", "input", "select", "list", "button"]);
+const INTERACTIVE_KINDS = new Set(["slider", "knob", "switch", "check", "input", "select", "list", "button", "pad"]);
+// How long a click's action may hold back the device events after it (a tool that never answers).
+const CLICK_WAIT_MS = 2000;
 const TIMELINE_MAX = 512;
 const DEFAULT_LIMITS = { nodes: 128, depth: 12, text: 256, opts: 24, line: 1024, key: 31, charset: "ascii" };
 
@@ -63,6 +65,8 @@ export class Gateway {
     this.fieldErrors = new Map();
     this.waiters = [];
     this.metrics = this._freshMetrics();
+    this._eventBacklog = [];
+    this._clickInFlight = null;
     this.transport.onLine((line) => this._onLine(line));
   }
 
@@ -109,6 +113,8 @@ export class Gateway {
     this.errors = [];
     this.mirror.reset();
     this.resetPending = true;
+    this._eventBacklog = [];
+    this._clickInFlight = null;
     this.metrics = this._freshMetrics();
     this.metrics.startedAt = performance.now();
     this.runtime = createRendererRuntime({
@@ -321,6 +327,8 @@ export class Gateway {
           key: 31,
           // A device that does not announce its fonts gets LVGL's built-in coverage.
           charset: CHARSETS.includes(msg.charset) ? msg.charset : DEFAULT_LIMITS.charset,
+          // Older firmware lacks newer kinds: those components show a diagnostic instead of an ERR.
+          kinds: Array.isArray(msg.kinds) && msg.kinds.length ? msg.kinds : undefined,
         };
         this.lastSeq = Math.max(this.lastSeq, msg.seq ?? 0);
         this._readyWaiter?.(msg);
@@ -350,8 +358,26 @@ export class Gateway {
     }
   }
 
+  /**
+   * Device events apply in the order the device sent them, and a click's action runs to its
+   * end before the events after it apply. Lines read together (a UART buffer, a browser frame)
+   * are presses made one after another: without this, a second press would find the first
+   * press's Mutation still loading and be rejected (spec 6.2), and a change that came after a
+   * click would be visible to that click's action.
+   */
   _onDeviceEvent(ev) {
     this.metrics.eventsIn++;
+    if (this._clickInFlight) this._eventBacklog.push(ev);
+    else this._applyDeviceEvent(ev);
+  }
+
+  _drainEvents(token) {
+    if (this._clickInFlight !== token) return; // a new message started meanwhile
+    this._clickInFlight = null;
+    while (this._eventBacklog.length && !this._clickInFlight) this._applyDeviceEvent(this._eventBacklog.shift());
+  }
+
+  _applyDeviceEvent(ev) {
     if (this.resetBatch != null) {
       // Sent before the device cleared the previous message: not about this one.
       this.metrics.staleDrops++;
@@ -377,7 +403,14 @@ export class Gateway {
       if (this.fieldErrors.has(node.key)) this._validateField(node, value);
       this._schedule();
     } else if (ev.event === "click" && node.meta.click) {
-      this._click(node);
+      const token = {};
+      this._clickInFlight = token;
+      const timer = setTimeout(() => this._drainEvents(token), CLICK_WAIT_MS);
+      timer?.unref?.();
+      this._click(node).finally(() => {
+        clearTimeout(timer);
+        this._drainEvents(token);
+      });
     }
   }
 

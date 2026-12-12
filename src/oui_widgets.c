@@ -149,6 +149,10 @@ void oui_layout_child(oui_node_t *n)
     bool row = n->parent && (n->parent->flags & OUI_N_ROW);
     bool fill = (oui_kinds[n->kind].flags & OUI_KIND_FILL) != 0;
     if(n->obj && lv_obj_check_type(n->obj, &lv_label_class) && n->variant == TEXT_VARIANT_TAG) fill = false; /* a tag hugs its text */
+    if(oui_kinds[n->kind].flags & OUI_KIND_FIXED) {
+        lv_obj_set_flex_grow(n->obj, 0);
+        return;
+    }
     if(row) {
         lv_obj_set_flex_grow(n->obj, n->grow);
         lv_obj_set_width(n->obj, n->grow ? 1 : LV_SIZE_CONTENT);
@@ -1741,6 +1745,297 @@ static void tabs_dump(oui_node_t *n, oui_writer_t *w)
 }
 
 /* ------------------------------------------------------------------ */
+/* matrix: a grid of lit cells (an LED matrix, a tray or seat map, a   */
+/* game board), drawn directly: no LVGL object per cell                */
+/* ------------------------------------------------------------------ */
+
+#define MATRIX_MAX 32 /* columns and rows */
+#define MATRIX_PAL 9  /* cell values 1..9 index the palette; 0 is off */
+
+typedef struct {
+    lv_color_t pal[MATRIX_PAL];
+    uint8_t cells[]; /* rows * cols values, row-major */
+} matrix_data_t;
+
+static const char *const matrix_shapes[] = {"square", "dot", NULL};
+static const lv_palette_t matrix_default_pal[MATRIX_PAL] = {
+    LV_PALETTE_AMBER, LV_PALETTE_TEAL, LV_PALETTE_PINK,   LV_PALETTE_LIME, LV_PALETTE_ORANGE,
+    LV_PALETTE_CYAN,  LV_PALETTE_PURPLE, LV_PALETTE_RED, LV_PALETTE_GREY};
+
+/* cols in min, rows in max, cell pitch (px) in step, shape in variant, data in opts. */
+static matrix_data_t *matrix_data(const oui_node_t *n) { return (matrix_data_t *)(void *)n->opts; }
+static int32_t matrix_gap(int32_t cell) { return cell >= 10 ? 2 : 1; }
+
+static void matrix_fit(oui_node_t *n)
+{
+    int32_t gap = matrix_gap(n->step);
+    lv_obj_set_size(n->obj, n->min * n->step - gap, n->max * n->step - gap);
+}
+
+static void matrix_draw_cb(lv_event_t *e)
+{
+    oui_node_t *n = lv_event_get_user_data(e);
+    matrix_data_t *m = matrix_data(n);
+    if(!m) return;
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(n->obj, &a);
+    int32_t cell = n->step, gap = matrix_gap(cell);
+    /* Only the rows the redrawn area touches: a falling piece redraws a few rows. */
+    int32_t r0 = (layer->_clip_area.y1 - a.y1) / cell, r1 = (layer->_clip_area.y2 - a.y1) / cell;
+    if(r0 < 0) r0 = 0;
+    if(r1 >= n->max) r1 = n->max - 1;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.radius = n->variant ? LV_RADIUS_CIRCLE : (cell >= 10 ? 2 : 0);
+    for(int32_t r = r0; r <= r1; r++) {
+        for(int32_t c = 0; c < n->min; c++) {
+            uint8_t v = m->cells[r * n->min + c];
+            d.bg_color = v ? m->pal[v - 1] : lv_palette_main(LV_PALETTE_GREY);
+            d.bg_opa = v ? LV_OPA_COVER : LV_OPA_20; /* unlit cells stay faintly visible, as on a panel */
+            lv_area_t q = {a.x1 + c * cell, a.y1 + r * cell, a.x1 + c * cell + cell - gap - 1,
+                           a.y1 + r * cell + cell - gap - 1};
+            lv_draw_rect(layer, &d, &q);
+        }
+    }
+}
+
+/* New dimensions; the cells both sizes share are kept (the gateway resends only rows that changed). */
+static int matrix_resize(oui_node_t *n, int32_t cols, int32_t rows)
+{
+    matrix_data_t *old = matrix_data(n);
+    matrix_data_t *m = lv_malloc(sizeof(matrix_data_t) + (size_t)(cols * rows));
+    if(!m) return OUI_E_MEMORY;
+    memset(m->cells, 0, (size_t)(cols * rows));
+    for(int i = 0; i < MATRIX_PAL; i++) m->pal[i] = old ? old->pal[i] : lv_palette_main(matrix_default_pal[i]);
+    if(old) {
+        for(int32_t r = 0; r < rows && r < n->max; r++)
+            for(int32_t c = 0; c < cols && c < n->min; c++) m->cells[r * cols + c] = old->cells[r * n->min + c];
+        lv_free(old);
+    }
+    n->opts = (char *)(void *)m;
+    n->min = cols;
+    n->max = rows;
+    matrix_fit(n);
+    lv_obj_invalidate(n->obj);
+    return OUI_OK;
+}
+
+static void matrix_create(oui_node_t *n, lv_obj_t *parent)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    if(!o) return;
+    plain(o);
+    lv_obj_add_event_cb(o, matrix_draw_cb, LV_EVENT_DRAW_MAIN, n);
+    n->obj = o;
+    n->step = 12;
+    if(matrix_resize(n, 8, 8) != OUI_OK) { /* the core reports OUI_E_MEMORY for a node without obj */
+        lv_obj_delete(o);
+        n->obj = NULL;
+    }
+}
+
+static int matrix_set(oui_node_t *n, const char *prop, oui_tok_t *v, int nv)
+{
+    matrix_data_t *m = matrix_data(n);
+    int32_t i;
+    if(strcmp(prop, "cols") == 0 || strcmp(prop, "rows") == 0) {
+        if(nv != 1 || !oui_tok_int(v, &i) || i < 1 || i > MATRIX_MAX) return OUI_E_VALUE;
+        return prop[0] == 'c' ? matrix_resize(n, i, n->max) : matrix_resize(n, n->min, i);
+    }
+    if(!m) return OUI_E_MEMORY; /* creation could not allocate the cells */
+    if(strcmp(prop, "cell") == 0) {
+        if(nv != 1 || !oui_tok_int(v, &i) || i < 4 || i > 48) return OUI_E_VALUE;
+        n->step = i;
+        matrix_fit(n);
+        lv_obj_invalidate(n->obj);
+        return OUI_OK;
+    }
+    if(strcmp(prop, "shape") == 0) {
+        int s = nv == 1 ? word_index(v, matrix_shapes) : -1;
+        if(s < 0) return OUI_E_VALUE;
+        n->variant = (uint8_t)s;
+        lv_obj_invalidate(n->obj);
+        return OUI_OK;
+    }
+    if(strcmp(prop, "pal") == 0) { /* colors for values 1..9; missing entries take the defaults */
+        lv_color_t c[MATRIX_PAL];
+        if(nv > MATRIX_PAL) return OUI_E_VALUE;
+        for(int k = 0; k < MATRIX_PAL; k++) c[k] = lv_palette_main(matrix_default_pal[k]);
+        for(int k = 0; k < nv; k++)
+            if(!color_by_name(v[k].s, &c[k])) return OUI_E_VALUE;
+        memcpy(m->pal, c, sizeof c);
+        lv_obj_invalidate(n->obj);
+        return OUI_OK;
+    }
+    if(prop[0] == 'r' && prop[1] >= '0' && prop[1] <= '9') { /* r0..r31: one row, a digit per cell */
+        int32_t r = 0;
+        const char *d = prop + 1;
+        for(; *d >= '0' && *d <= '9' && r < MATRIX_MAX; d++) r = r * 10 + (*d - '0');
+        if(*d || r >= MATRIX_MAX || (prop[1] == '0' && prop[2])) return OUI_E_PROP;
+        if(r >= n->max || nv != 1 || !v->quoted || v->len > n->min) return OUI_E_VALUE;
+        uint8_t row[MATRIX_MAX];
+        for(int32_t c = 0; c < n->min; c++) { /* '0', '.' or ' ' is off; a short row is padded with off */
+            char ch = c < v->len ? v->s[c] : '0';
+            if(ch == '.' || ch == ' ') ch = '0';
+            if(ch < '0' || ch > '9') return OUI_E_VALUE;
+            row[c] = (uint8_t)(ch - '0');
+        }
+        memcpy(&m->cells[r * n->min], row, (size_t)n->min);
+        lv_area_t a;
+        lv_obj_get_coords(n->obj, &a);
+        a.y1 += r * n->step;
+        a.y2 = a.y1 + n->step - 1;
+        lv_obj_invalidate_area(n->obj, &a);
+        return OUI_OK;
+    }
+    return OUI_E_PROP;
+}
+
+static void matrix_dump(oui_node_t *n, oui_writer_t *w)
+{
+    matrix_data_t *m = matrix_data(n);
+    w_num(w, "cols", n->min);
+    w_num(w, "cell", n->step);
+    if(n->variant) w_text(w, "shape", matrix_shapes[n->variant]);
+    oui_w_key(w, "cells");
+    oui_w_raw(w, "[");
+    for(int32_t r = 0; m && r < n->max; r++) {
+        char row[MATRIX_MAX + 1];
+        for(int32_t c = 0; c < n->min; c++) row[c] = m->cells[r * n->min + c] ? (char)('0' + m->cells[r * n->min + c]) : '.';
+        row[n->min] = '\0';
+        if(r) oui_w_raw(w, ",");
+        oui_w_str(w, row);
+    }
+    oui_w_raw(w, "]");
+}
+
+static void opts_release(oui_node_t *n)
+{
+    lv_free(n->opts);
+    n->opts = NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/* pad: a direction pad (jog a camera head or an axis, steer a game).  */
+/* Every press reports its direction as the value, then a click: the   */
+/* program binds the value and runs an action.                         */
+/* ------------------------------------------------------------------ */
+
+#define PAD_CENTER_MAX 16
+
+typedef struct {
+    const char *map[12]; /* the button matrix keeps a pointer to its map */
+    char center[PAD_CENTER_MAX];
+} pad_data_t;
+
+static const char *const pad_words[] = {"", "up", "down", "left", "right", "ok", NULL};
+/* Button ids in the 3x3 map (the corners are hidden) and the direction each one sends. */
+static const uint8_t pad_dir_of_button[9] = {0, 1, 0, 3, 5, 4, 0, 2, 0};
+#define PAD_CENTER_BUTTON 4
+
+static pad_data_t *pad_data(const oui_node_t *n) { return (pad_data_t *)(void *)n->opts; }
+
+static void pad_press(oui_node_t *n, uint8_t dir)
+{
+    if(!dir || (n->flags & OUI_N_DISABLED)) return;
+    n->variant = dir;
+    oui_mark_change(n);
+    oui_emit_click(n); /* sends the direction first */
+}
+
+/* Arrow keys (and an encoder turned in edit mode) press a direction at once, instead of
+ * moving the button matrix's selection; Enter and an encoder push press the centre. */
+static void pad_key_cb(lv_event_t *e)
+{
+    oui_node_t *n = lv_event_get_user_data(e);
+    uint32_t k = lv_event_get_key(e);
+    uint8_t dir = k == LV_KEY_UP ? 1 : k == LV_KEY_DOWN ? 2 : k == LV_KEY_LEFT ? 3 : k == LV_KEY_RIGHT ? 4 : 0;
+    if(!dir) return;
+    lv_event_stop_processing(e);
+    pad_press(n, dir);
+}
+
+static void pad_value_cb(lv_event_t *e)
+{
+    const uint32_t *id = lv_event_get_param(e);
+    if(id && *id < 9) pad_press(lv_event_get_user_data(e), pad_dir_of_button[*id]);
+}
+
+static void pad_center_cb(lv_event_t *e)
+{
+    lv_buttonmatrix_set_selected_button(lv_event_get_target(e), PAD_CENTER_BUTTON);
+}
+
+static void pad_create(oui_node_t *n, lv_obj_t *parent)
+{
+    static const char *const map[12] = {" ", LV_SYMBOL_UP,   " ",  "\n", LV_SYMBOL_LEFT, "", LV_SYMBOL_RIGHT,
+                                        "\n", " ", LV_SYMBOL_DOWN, " ", ""};
+    lv_obj_t *b = lv_buttonmatrix_create(parent);
+    if(!b) return;
+    pad_data_t *p = lv_malloc(sizeof(pad_data_t));
+    if(!p) { /* the core reports OUI_E_MEMORY for a node without obj */
+        lv_obj_delete(b);
+        return;
+    }
+    memcpy(p->map, map, sizeof map);
+    lv_strlcpy(p->center, "OK", sizeof p->center);
+    p->map[5] = p->center;
+    n->opts = (char *)(void *)p;
+    lv_buttonmatrix_set_map(b, p->map);
+    for(uint32_t i = 0; i < 9; i += 2)
+        if(i != PAD_CENTER_BUTTON) lv_buttonmatrix_set_button_ctrl(b, i, LV_BUTTONMATRIX_CTRL_HIDDEN);
+    /* Holding an arrow repeats it; the centre fires once per press. */
+    lv_buttonmatrix_set_button_ctrl(b, PAD_CENTER_BUTTON, LV_BUTTONMATRIX_CTRL_NO_REPEAT);
+    lv_buttonmatrix_set_selected_button(b, PAD_CENTER_BUTTON);
+    lv_obj_set_size(b, 132, 132);
+    lv_obj_set_style_pad_all(b, 4, 0);
+    lv_obj_set_style_pad_gap(b, 4, 0);
+    lv_obj_add_event_cb(b, pad_key_cb, (lv_event_code_t)(LV_EVENT_KEY | LV_EVENT_PREPROCESS), n);
+    lv_obj_add_event_cb(b, pad_value_cb, LV_EVENT_VALUE_CHANGED, n);
+    lv_obj_add_event_cb(b, pad_center_cb, LV_EVENT_FOCUSED, NULL);
+    lv_obj_add_event_cb(b, pad_center_cb, LV_EVENT_RELEASED, NULL);
+    n->obj = n->focus = b;
+}
+
+static int pad_set(oui_node_t *n, const char *prop, oui_tok_t *v, int nv)
+{
+    pad_data_t *p = pad_data(n);
+    if(!p || !n->focus) return OUI_E_MEMORY;
+    if(strcmp(prop, "center") == 0) { /* the centre button's label */
+        if(nv != 1 || !v->quoted || v->len >= PAD_CENTER_MAX) return OUI_E_VALUE;
+        memcpy(p->center, v->s, (size_t)v->len + 1);
+        lv_buttonmatrix_set_map(n->focus, p->map);
+        lv_buttonmatrix_set_selected_button(n->focus, PAD_CENTER_BUTTON);
+        return OUI_OK;
+    }
+    return OUI_E_PROP;
+}
+
+/* The program's copy of the last direction. Text other than a direction (a program's own
+ * "none" or "idle") means no direction: the value only reports presses. */
+static int pad_value(oui_node_t *n, const oui_tok_t *v)
+{
+    n->variant = 0;
+    for(uint8_t i = 1; pad_words[i]; i++)
+        if(strcmp(v->s, pad_words[i]) == 0) n->variant = i;
+    return OUI_OK;
+}
+
+static void pad_read(oui_node_t *n, oui_event_t *ev)
+{
+    ev->is_text = true;
+    ev->text = pad_words[n->variant < 6 ? n->variant : 0];
+}
+
+static void pad_dump(oui_node_t *n, oui_writer_t *w)
+{
+    pad_data_t *p = pad_data(n);
+    w_text(w, "center", p ? p->center : "");
+    w_text(w, "value", pad_words[n->variant < 6 ? n->variant : 0]);
+}
+
+/* ------------------------------------------------------------------ */
 /* Kind table                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -1771,6 +2066,8 @@ const oui_kind_t oui_kinds[] = {
     {"pie", FILL, pie_create, pie_set, NULL, NULL, pie_dump, NULL, NULL},
     {"table", FILL, table_create, table_set, NULL, NULL, table_dump, NULL, NULL},
     {"tabs", OUI_KIND_CONTAINER | FILL, tabs_create, tabs_set, NULL, NULL, tabs_dump, tabs_focusables, NULL},
+    {"matrix", OUI_KIND_FIXED, matrix_create, matrix_set, NULL, NULL, matrix_dump, NULL, opts_release},
+    {"pad", OUI_KIND_FIXED | TEXTV, pad_create, pad_set, pad_value, pad_read, pad_dump, one_focus, opts_release},
 };
 
 const int oui_kind_count = (int)(sizeof(oui_kinds) / sizeof(oui_kinds[0]));

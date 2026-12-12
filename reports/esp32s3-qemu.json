@@ -7,11 +7,11 @@
   "cps": 110,
   "firmware": "esp32s3 openui_lvgl 0.3.0 heap_free=198068 heap_at_boot=237048",
   "build": {
-    "app_bin": 541360,
+    "app_bin": 543824,
     "static_ram": 147204,
     "renderer": {
-      "code": 18224,
-      "rodata": 1265,
+      "code": 20289,
+      "rodata": 1470,
       "ram": 0
     }
   },

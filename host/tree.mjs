@@ -114,7 +114,8 @@ export function buildDeviceTree(root, env) {
     const comp = library.components[el.typeName];
     const desc = comp?.component;
     const base = el.componentId ?? `${parentKey}/${el.typeName}`;
-    if (!desc || !desc.$native) {
+    const missingKind = desc?.$native && typeof desc.kind === "string" && desc.kind !== "custom" && limits.kinds && !limits.kinds.includes(desc.kind);
+    if (!desc || !desc.$native || missingKind) {
       result.unknown.push(el.typeName);
       if (!env.diagnostics) return [];
       result.count++;

@@ -35,18 +35,18 @@ export const SCENES = [
     id: "hook",
     min: 5.5,
     lines: [
-      { id: "hook1", text: "Every AI answer looks the same: a wall of text in a chat box." },
+      { id: "hook1", text: "Every AI answer is a wall of text." },
       { id: "hook2", text: "What if the answer was a control panel, on a microcontroller?" },
     ],
   },
-  { id: "title", min: 2.6, lines: [] }, // music and an impact; the name is spoken at the end
+  { id: "title", min: 2.2, lines: [] }, // music and an impact; the name is spoken at the end
   {
     id: "stream",
     shot: "studio",
     // The answer streams in; the second line lands when the first control appears and gets used.
     lines: [
-      { id: "stream", text: "An OpenUI Lang answer streams in, and LVGL builds native widgets as each statement completes.", say: "An Open U.I. Lang answer streams in, and L.V.G.L. builds native widgets as each statement completes." },
-      { id: "use", text: "Don't wait for the end: turn the light up mid-answer. The slider keeps your value and your focus while the rest arrives.", at: "firstKey" },
+      { id: "stream", text: "An OpenUI answer streams in; LVGL builds native widgets live.", say: "An Open U.I. answer streams in; L.V.G.L. builds native widgets live." },
+      { id: "use", text: "Turn the light up mid-answer: it keeps your value and focus.", at: "firstKey" },
     ],
     until: "unplug", // the footage continues in the next scene
   },
@@ -54,17 +54,23 @@ export const SCENES = [
     id: "unplug",
     shot: "studio",
     from: "unplug",
-    lines: [{ id: "unplug", text: "Pull the gateway, and the firmware still drives the light. Plug it back in: nothing is lost." }],
+    lines: [{ id: "unplug", text: "Unplug the gateway: the firmware still drives the light." }],
   },
   {
     id: "library",
     shots: ["greenhouse", "std-kpi", "std-chart", "std-form"],
-    lines: [{ id: "library", text: "The whole standard OpenUI library, all eighty-two components: charts, tables, tabs and forms, in LVGL's own widgets.", say: "The whole standard Open U.I. library, all eighty-two components: charts, tables, tabs and forms, in L.V.G.L.'s own widgets." }],
+    lines: [{ id: "library", text: "All eighty-two standard OpenUI components, as LVGL's own widgets.", say: "All eighty-two standard Open U.I. components, as L.V.G.L.'s own widgets." }],
+  },
+  {
+    id: "games",
+    shots: ["ttt", "stackfall"],
+    min: 6.2,
+    lines: [{ id: "games", text: "Even games: tic-tac-toe against the computer, and a falling-block game on an LED matrix.", say: "Even games: tic-tac-toe against the computer, and a falling-block game on an L.E.D. matrix." }],
   },
   {
     id: "esp32",
-    min: 6,
-    lines: [{ id: "esp32", text: "And it's real firmware: the same C renderer on an ESP32-S3, here in Espressif's emulator.", say: "And it's real firmware: the same C renderer on an E.S.P. thirty-two S3, here in Espressif's emulator." }],
+    min: 5.5,
+    lines: [{ id: "esp32", text: "It's real firmware: the same renderer on an ESP32-S3, in Espressif's emulator.", say: "It's real firmware: the same renderer on an E.S.P. thirty-two S3, in Espressif's emulator." }],
   },
   {
     id: "proof",

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-11T18:59:10.106Z",
+  "generated": "2026-12-12T12:50:22.281Z",
   "machine": {
     "os": "Darwin 27.2.0 arm64",
     "cpu": "Apple M4",
@@ -16,10 +16,10 @@
   "inputLatency": {
     "presses": 60,
     "answered": 60,
-    "minMs": 0.23,
-    "medianMs": 11.5,
-    "p95Ms": 17.46,
-    "maxMs": 17.48
+    "minMs": 0.12,
+    "medianMs": 12.6,
+    "p95Ms": 19.19,
+    "maxMs": 19.24
   },
   "runs": [
     {
@@ -30,8 +30,8 @@
       "chunks": 814,
       "firstWidgetChars": 69,
       "firstControlChars": 280,
-      "wallMs": 104.7,
-      "msPerChunk": 0.129,
+      "wallMs": 59.6,
+      "msPerChunk": 0.073,
       "renders": 817,
       "batches": 55,
       "ops": 83,
@@ -41,8 +41,8 @@
       "deviceRejected": 0,
       "widgets": 10,
       "peakWidgets": 10,
-      "heapPeakBytes": 55720,
-      "heapTotalBytes": 125368
+      "heapPeakBytes": 55848,
+      "heapTotalBytes": 125352
     },
     {
       "program": "studio-light",
@@ -52,8 +52,8 @@
       "chunks": 93,
       "firstWidgetChars": 78,
       "firstControlChars": 281,
-      "wallMs": 10.6,
-      "msPerChunk": 0.114,
+      "wallMs": 9.1,
+      "msPerChunk": 0.098,
       "renders": 96,
       "batches": 22,
       "ops": 53,
@@ -63,8 +63,8 @@
       "deviceRejected": 0,
       "widgets": 10,
       "peakWidgets": 10,
-      "heapPeakBytes": 55720,
-      "heapTotalBytes": 125368
+      "heapPeakBytes": 55848,
+      "heapTotalBytes": 125352
     },
     {
       "program": "studio-light",
@@ -74,8 +74,8 @@
       "chunks": 14,
       "firstWidgetChars": 100,
       "firstControlChars": 350,
-      "wallMs": 6.4,
-      "msPerChunk": 0.455,
+      "wallMs": 5.1,
+      "msPerChunk": 0.363,
       "renders": 17,
       "batches": 10,
       "ops": 46,
@@ -85,8 +85,8 @@
       "deviceRejected": 0,
       "widgets": 10,
       "peakWidgets": 10,
-      "heapPeakBytes": 55720,
-      "heapTotalBytes": 125368
+      "heapPeakBytes": 55848,
+      "heapTotalBytes": 125352
     },
     {
       "program": "recording-timer",
@@ -96,8 +96,8 @@
       "chunks": 1055,
       "firstWidgetChars": 40,
       "firstControlChars": 564,
-      "wallMs": 112.8,
-      "msPerChunk": 0.107,
+      "wallMs": 58.9,
+      "msPerChunk": 0.056,
       "renders": 1060,
       "batches": 57,
       "ops": 94,
@@ -107,8 +107,8 @@
       "deviceRejected": 0,
       "widgets": 13,
       "peakWidgets": 13,
-      "heapPeakBytes": 56784,
-      "heapTotalBytes": 125152
+      "heapPeakBytes": 56912,
+      "heapTotalBytes": 125136
     },
     {
       "program": "recording-timer",
@@ -118,8 +118,8 @@
       "chunks": 117,
       "firstWidgetChars": 41,
       "firstControlChars": 568,
-      "wallMs": 12.4,
-      "msPerChunk": 0.106,
+      "wallMs": 10.3,
+      "msPerChunk": 0.088,
       "renders": 122,
       "batches": 29,
       "ops": 68,
@@ -129,8 +129,8 @@
       "deviceRejected": 0,
       "widgets": 13,
       "peakWidgets": 13,
-      "heapPeakBytes": 56784,
-      "heapTotalBytes": 125152
+      "heapPeakBytes": 56912,
+      "heapTotalBytes": 125136
     },
     {
       "program": "recording-timer",
@@ -140,8 +140,8 @@
       "chunks": 16,
       "firstWidgetChars": 75,
       "firstControlChars": 630,
-      "wallMs": 6.3,
-      "msPerChunk": 0.393,
+      "wallMs": 5.6,
+      "msPerChunk": 0.347,
       "renders": 20,
       "batches": 12,
       "ops": 61,
@@ -151,8 +151,8 @@
       "deviceRejected": 0,
       "widgets": 13,
       "peakWidgets": 13,
-      "heapPeakBytes": 56784,
-      "heapTotalBytes": 125152
+      "heapPeakBytes": 56912,
+      "heapTotalBytes": 125136
     },
     {
       "program": "standard/05-kpi-and-product-cards",
@@ -162,8 +162,8 @@
       "chunks": 1907,
       "firstWidgetChars": 14,
       "firstControlChars": 1470,
-      "wallMs": 219.6,
-      "msPerChunk": 0.115,
+      "wallMs": 143.6,
+      "msPerChunk": 0.075,
       "renders": 1909,
       "batches": 168,
       "ops": 330,
@@ -173,8 +173,8 @@
       "deviceRejected": 0,
       "widgets": 61,
       "peakWidgets": 61,
-      "heapPeakBytes": 67392,
-      "heapTotalBytes": 123424
+      "heapPeakBytes": 67520,
+      "heapTotalBytes": 123408
     },
     {
       "program": "standard/05-kpi-and-product-cards",
@@ -184,8 +184,8 @@
       "chunks": 215,
       "firstWidgetChars": 19,
       "firstControlChars": 1474,
-      "wallMs": 27.4,
-      "msPerChunk": 0.127,
+      "wallMs": 20.6,
+      "msPerChunk": 0.096,
       "renders": 217,
       "batches": 47,
       "ops": 221,
@@ -195,8 +195,8 @@
       "deviceRejected": 0,
       "widgets": 61,
       "peakWidgets": 61,
-      "heapPeakBytes": 67392,
-      "heapTotalBytes": 123424
+      "heapPeakBytes": 67520,
+      "heapTotalBytes": 123408
     },
     {
       "program": "standard/05-kpi-and-product-cards",
@@ -206,8 +206,8 @@
       "chunks": 29,
       "firstWidgetChars": 66,
       "firstControlChars": 1532,
-      "wallMs": 9.6,
-      "msPerChunk": 0.332,
+      "wallMs": 7.5,
+      "msPerChunk": 0.26,
       "renders": 31,
       "batches": 21,
       "ops": 186,
@@ -217,8 +217,8 @@
       "deviceRejected": 0,
       "widgets": 61,
       "peakWidgets": 61,
-      "heapPeakBytes": 67352,
-      "heapTotalBytes": 123424
+      "heapPeakBytes": 67480,
+      "heapTotalBytes": 123408
     }
   ]
 }

@@ -1,12 +1,15 @@
 # The promo video, generated
 
-`node video/render.mjs` makes `build-video/openui-lvgl-promo.mp4` (about 65 s, 1920×1080, 30 fps)
+`node video/render.mjs` makes `build-video/openui-lvgl-promo.mp4` (under a minute, 1920×1080, 30 fps; the rules ask for a demo video "of about a minute")
 from the code in this folder. Nothing in it is screen-recorded or drawn by hand:
 
 1. **Device shots** ([capture-device.mjs](capture-device.mjs)): the native simulator runs on a manual
    clock at exactly 30 frames a second while the gateway streams a program and a script presses
    keys, unplugs and replugs the gateway. Every frame is a real LVGL frame (`!snap`), saved with
-   what had arrived, the keys pressed and the firmware's state.
+   what had arrived, the keys pressed and the firmware's state. The games are played the same
+   way: tic-tac-toe by pointer taps on its cells, Stackfall by a small greedy player pressing the
+   pad's arrow keys (each press goes through the program's Mutation; the engine's clock is video
+   time, and the seed is one where the player clears a row with its fourth or fifth piece).
 2. **ESP32-S3 shot**: frames from the ESP32-S3 firmware in Espressif's QEMU, saved by
    `tools/esp32-qemu.mjs --frames` (see [examples/esp32s3-qemu](../examples/esp32s3-qemu)).
 3. **Narration, music, effects** ([audio.mjs](audio.mjs)): ElevenLabs text-to-speech (with
@@ -28,7 +31,7 @@ reports (`reports/conformance.json`, `build/cm4/size.json`, `reports/esp32s3-qem
 Needs Google Chrome, ffmpeg and, for sound, an ElevenLabs API key in `.env` at the repository
 root (`ELEVENLABS_API_KEY=...`; git ignores the file). Without a key the video renders silent.
 
-    node video/capture-device.mjs                  # device shots (13 s)
+    node video/capture-device.mjs                  # device shots (about 20 s)
     node video/render.mjs --stills 3,20,45         # PNG stills for review
     node video/render.mjs                          # the video (about 2 minutes)
     node video/render.mjs --remix                  # sound only, keeping the picture

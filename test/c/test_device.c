@@ -466,6 +466,83 @@ static void test_data_kinds(void)
     feed("RESET\n");
 }
 
+/* matrix: cells from digit rows, drawn without an object per cell. pad: each press reports
+ * its direction as a change, then a click; arrow keys act at once. */
+static void test_matrix_and_pad(void)
+{
+    feed("RESET\nNEW 1 0 0 box\nSET 1 dir row\nNEW 2 1 0 matrix\n");
+    expect_err("SET 2 cols 0", "value");
+    expect_err("SET 2 cols 33", "value");
+    expect_err("SET 2 cols 4", NULL);
+    expect_err("SET 2 rows 3", NULL);
+    expect_err("SET 2 r0 \"12\"", NULL);       /* a short row is padded with unlit cells */
+    expect_err("SET 2 r1 \".9 3\"", NULL);     /* '.' and ' ' are unlit too */
+    expect_err("SET 2 r2 \"12345\"", "value"); /* longer than cols */
+    expect_err("SET 2 r2 \"12x4\"", "value");
+    expect_err("SET 2 r2 1234", "value");      /* rows are strings */
+    expect_err("SET 2 r3 \"1\"", "value");     /* beyond rows */
+    expect_err("SET 2 r01 \"1\"", "prop");
+    expect_err("SET 2 r32 \"1\"", "prop");
+    expect_err("SET 2 cell 3", "value");
+    expect_err("SET 2 cell 10", NULL);
+    expect_err("SET 2 shape \"dot\"", "value"); /* keywords are bare */
+    expect_err("SET 2 shape dot", NULL);
+    expect_err("SET 2 pal \"mauve\"", "value");
+    expect_err("SET 2 pal \"teal\" \"#102030\"", NULL);
+    expect_err("SET 2 pal", NULL);             /* back to the default colours */
+    const char *d = dump();
+    CHECK(strstr(d, "\"kind\":\"matrix\",\"cols\":4,\"cell\":10,\"shape\":\"dot\",\"cells\":[\"12..\",\".9.3\",\"....\"]") != NULL,
+          "matrix: %s", d);
+    /* Its own size, even in a row: 4 x 3 cells at a 10 px pitch, less the last 2 px gap. */
+    lv_obj_t *mo = oui_find_id(ui, 2);
+    lv_obj_update_layout(mo);
+    CHECK(lv_obj_get_width(mo) == 38 && lv_obj_get_height(mo) == 28, "matrix size %d x %d", (int)lv_obj_get_width(mo),
+          (int)lv_obj_get_height(mo));
+    /* Resizing keeps the cells both sizes share: the gateway resends only rows that changed. */
+    expect_err("SET 2 rows 2", NULL);
+    expect_err("SET 2 cols 5", NULL);
+    d = dump();
+    CHECK(strstr(d, "\"cells\":[\"12...\",\".9.3.\"]") != NULL, "resize: %s", d);
+    run(30); /* draws it */
+
+    feed("NEW 3 1 1 pad\nSET 3 key \"move\"\n");
+    expect_err("SET 3 center \"Turn\"", NULL);
+    expect_err("SET 3 center \"far too long a label\"", "value");
+    expect_err("SET 3 center turn", "value");
+    expect_err("VAL 3 \"left\" 0", NULL);
+    CHECK(strstr(dump(), "\"kind\":\"pad\",\"key\":\"move\",\"center\":\"Turn\",\"value\":\"left\"") != NULL, "pad: %s", dump());
+    expect_err("VAL 3 \"idle\" 0", NULL); /* text that is not a direction: no direction */
+    CHECK(strstr(dump(), "\"center\":\"Turn\",\"value\":\"\"") != NULL, "pad idle: %s", dump());
+    expect_err("VAL 3 7 0", "value");     /* the value is text */
+    lv_obj_t *pad = oui_find_id(ui, 3);
+    lv_group_focus_obj(pad);
+    clear_sent();
+    lv_group_send_data(group, LV_KEY_RIGHT);
+    CHECK(nsent == 2 && strstr(sent[0], " 3 change \"right\"") && strstr(sent[1], " 3 click"), "right: [%s] [%s]", sent[0],
+          sent[1]);
+    clear_sent();
+    lv_group_send_data(group, LV_KEY_UP);
+    lv_group_send_data(group, LV_KEY_UP); /* the same direction again is a press again */
+    CHECK(nsent == 4 && strstr(sent[2], " 3 change \"up\"") && strstr(sent[3], " 3 click"), "up twice: %d lines", nsent);
+    CHECK(lv_buttonmatrix_get_selected_button(pad) == 4, "arrows moved the selection to %u",
+          (unsigned)lv_buttonmatrix_get_selected_button(pad));
+    /* Touch, Enter and an encoder push press a button of the matrix: the centre is "ok". */
+    clear_sent();
+    uint32_t centre = 4, down = 7, corner = 0;
+    lv_obj_send_event(pad, LV_EVENT_VALUE_CHANGED, &centre);
+    lv_obj_send_event(pad, LV_EVENT_VALUE_CHANGED, &down);
+    lv_obj_send_event(pad, LV_EVENT_VALUE_CHANGED, &corner); /* a hidden corner sends nothing */
+    CHECK(nsent == 4 && strstr(sent[0], " 3 change \"ok\"") && strstr(sent[2], " 3 change \"down\""), "buttons: [%s] [%s]",
+          sent[0], sent[2]);
+    /* Disabled while the stream runs: no presses. */
+    feed("SET 3 disabled 1\n");
+    clear_sent();
+    lv_group_send_data(group, LV_KEY_LEFT);
+    lv_obj_send_event(pad, LV_EVENT_VALUE_CHANGED, &centre);
+    CHECK(nsent == 0, "a disabled pad sent [%s]", last_sent());
+    feed("RESET\n");
+}
+
 /*
  * Build and RESET a 41-widget tree many times. After LVGL's own animations on
  * the host container (scrolling to a focused widget, scrollbar fades) finish,
@@ -482,14 +559,16 @@ static void test_memory_returns_to_baseline(void)
         for(int i = 0; i < 40; i++) {
             char l[256];
             static const char *const kinds[] = {"text", "button", "slider", "switch", "input", "select", "list",
-                                                "progress", "metric", "led", "knob", "check", "chart", "pie", "table", "tabs"};
-            snprintf(l, sizeof(l), "NEW %d 1 %d %s\nSET %d label \"Item %d\"\n", 10 + i, i, kinds[i % 16], 10 + i, i);
+                                                "progress", "metric", "led", "knob", "check", "chart", "pie", "table", "tabs",
+                                                "matrix", "pad"};
+            snprintf(l, sizeof(l), "NEW %d 1 %d %s\nSET %d label \"Item %d\"\n", 10 + i, i, kinds[i % 18], 10 + i, i);
             feed(l);
         }
         feed("SET 15 opts \"a\" \"A\" \"b\" \"B\"\nSET 16 opts \"a\" \"A\"\nSET 15 placeholder \"P\"\nVAL 14 \"txt\" 0\n"
              "SET 22 points 3\nSET 22 s0 1 2 3\nSET 22 labels \"a\" \"b\" \"c\"\nSET 22 legend \"x\" \"y\"\n"
              "SET 23 slices \"a\" 1 \"b\" 2\nSET 24 cols 2\nSET 24 r0 \"h\" \"i\"\nSET 24 r1 \"j\" \"k\"\n"
-             "SET 25 titles \"p\" \"q\"\nNEW 99 25 0 text\n");
+             "SET 25 titles \"p\" \"q\"\nNEW 99 25 0 text\nSET 26 cols 4\nSET 26 rows 3\nSET 26 r1 \"0120\"\n"
+             "SET 27 center \"Go\"\nSET 44 rows 9\n");
         run(50);
         feed("RESET\n");
         run(1000);
@@ -543,6 +622,7 @@ int main(void)
     test_limits();
     test_reentrancy();
     test_data_kinds();
+    test_matrix_and_pad();
     test_memory_returns_to_baseline();
 
     oui_destroy(ui);

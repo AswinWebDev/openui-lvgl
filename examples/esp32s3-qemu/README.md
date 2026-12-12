@@ -39,8 +39,8 @@ ESP-IDF 5.5.6, `-Os`, LVGL 9.2.2, 128 KiB LVGL heap:
 
 | | |
 | --- | --- |
-| Renderer (`libopenui-lvgl.a`) | 18 224 B code, 1 265 B read-only data, 0 B static RAM |
-| Whole application image | 541 360 B (529 KiB) |
+| Renderer (`libopenui-lvgl.a`) | 20 289 B code, 1 470 B read-only data, 0 B static RAM |
+| Whole application image | 543 824 B (531 KiB) |
 | Static RAM (DIRAM `.bss` + `.data`) | 147 204 B, of which 128 KiB is LVGL's heap pool |
 | Studio light streamed one character at a time | 10 widgets, 0 rejected operations, 4 change events from key presses made mid-stream |
 | Peak LVGL heap during that stream | 38 456 B (varies by a few bytes with when the key presses land) |

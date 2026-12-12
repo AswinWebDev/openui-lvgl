@@ -6,11 +6,12 @@
 //
 // Every factory reads the conventional prop names by default and accepts a
 // `map(props)` function to adapt a library that names its props differently.
+import { fitText } from "./glyphs.mjs";
 
 /** The device's widget kinds and the keyword values each enumerated prop accepts. */
 export const DEVICE = {
   kinds: ["box", "text", "button", "slider", "knob", "switch", "check", "input", "select", "list",
-    "progress", "led", "spinner", "metric", "diag", "divider", "chart", "pie", "table", "tabs"],
+    "progress", "led", "spinner", "metric", "diag", "divider", "chart", "pie", "table", "tabs", "matrix", "pad"],
   words: {
     dir: ["column", "row"],
     style: ["plain", "card", "panel", "bar"],
@@ -48,10 +49,12 @@ export const DEVICE_DEFAULTS = {
   pie: { donut: false },
   table: { cols: 1, rows: 0 },
   tabs: { titles: [], selected: 0 },
+  matrix: { cols: 8, rows: 8, cell: 12, shape: "square", pal: [] },
+  pad: { center: "OK", disabled: false },
 };
 
 /** Device-side bounds of the data kinds (src/oui_widgets.c). */
-export const DATA_LIMITS = { series: 4, points: 64, slices: 8, cols: 8, rows: 64 };
+export const DATA_LIMITS = { series: 4, points: 64, slices: 8, cols: 8, rows: 64, matrix: 32, palette: 9, padCenter: 15 };
 
 const pick = (v, allowed, fallback) => (typeof v === "string" && allowed.includes(v) ? v : fallback);
 
@@ -358,12 +361,74 @@ export const lvgl = {
       children: (p) => (map ? map(p) : p).pages,
     }),
 
+  /**
+   * A grid of lit cells, drawn by the device without an object per cell: map(p) gives
+   * { rows, palette?, cell?, shape? }. A row is a string, one character per cell ("0", "."
+   * or a space is off, "1"-"9" a palette colour, any other character colour 1), or an array
+   * of numbers. Rows are separate props, so a change resends only the rows that changed.
+   */
+  matrix: (map) =>
+    descriptor({
+      kind: "matrix",
+      device(p) {
+        const m = map ? map(p) : p;
+        const src = Array.isArray(m.rows) ? m.rows : typeof m.rows === "string" ? m.rows.split("\n") : [];
+        const rows = src.slice(0, DATA_LIMITS.matrix).map(matrixRow);
+        const cols = Math.min(DATA_LIMITS.matrix, Math.max(1, ...rows.map((r) => r.length)));
+        const palette = (Array.isArray(m.palette) ? m.palette : []).slice(0, DATA_LIMITS.palette).map((c) => (typeof c === "string" && (DEVICE.words.colors.includes(c) || /^#[0-9a-fA-F]{6}$/.test(c)) ? c : "grey"));
+        const out = {
+          cols,
+          rows: Math.max(1, rows.length),
+          cell: Math.max(4, Math.min(48, Math.round(num(m.cell, 12)))),
+          shape: pick(m.shape, ["square", "dot"], "square"),
+          pal: palette,
+        };
+        rows.forEach((r, i) => (out[`r${i}`] = r.padEnd(cols, "0").slice(0, cols)));
+        return out;
+      },
+    }),
+
+  /**
+   * A direction pad: each press writes "up", "down", "left", "right" or "ok" to its field
+   * and then clicks, so the program binds the direction and runs one action. map(p) gives
+   * { name, value, action?, center?, disabled? }.
+   */
+  pad: (map) =>
+    descriptor({
+      kind: "pad",
+      device(p, ctx) {
+        const m = map ? map(p) : p;
+        // Actions wait for the stream to end (spec 4, rule 6), as a button's do.
+        const center = utf8Slice(fitText(str(m.center ?? "OK"), ctx.limits.charset ?? "ascii"), DATA_LIMITS.padCenter);
+        return { center, disabled: m.disabled === true || ctx.streaming };
+      },
+      field: (p) => {
+        const m = map ? map(p) : p;
+        return { name: str(m.name), value: m.value, type: "text", componentType: "pad" };
+      },
+      click: (p) => {
+        const m = map ? map(p) : p;
+        return { label: str(m.label ?? m.name ?? ""), action: m.action ?? undefined };
+      },
+    }),
+
   /** A component that is data for its parent (SelectItem, Col, ...): never mounted on its own. */
   data: () => descriptor({ kind: null }),
 
   /** Anything else: a custom mapping returning { kind, props, children }. */
   custom: (fn) => descriptor({ kind: "custom", expand: fn }),
 };
+
+/** A matrix row as the device's digit string: "0" is off, "1"-"9" a palette colour. */
+function matrixRow(r) {
+  if (Array.isArray(r)) return r.slice(0, DATA_LIMITS.matrix).map((v) => (v === true ? "1" : String(Math.max(0, Math.min(9, Math.round(num(Number(v), 0))))))).join("");
+  let out = "";
+  for (const ch of str(r)) {
+    if (out.length >= DATA_LIMITS.matrix) break;
+    out += ch >= "0" && ch <= "9" ? ch : ch === "." || ch === " " ? "0" : "1";
+  }
+  return out;
+}
 
 function numeric(kind, map) {
   return descriptor({

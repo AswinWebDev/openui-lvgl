@@ -11,7 +11,7 @@ export const estimate = (text) => text.split(/\s+/).length / 2.7 + 0.3; // secon
 
 export function loadShots(dir) {
   const shots = {};
-  for (const name of ["studio", "greenhouse", "std-kpi", "std-chart", "std-form"]) {
+  for (const name of ["studio", "greenhouse", "std-kpi", "std-chart", "std-form", "ttt", "stackfall"]) {
     const f = `${dir}/${name}.json`;
     if (existsSync(f)) shots[name] = JSON.parse(readFileSync(f, "utf8"));
   }
@@ -47,8 +47,8 @@ export function buildTimeline({ durations, shots, esp }) {
     }
     let dur = Math.max(sc.min ?? 0, cursor + 0.25);
     if (s.to != null) dur = Math.max(dur, (s.to - s.from) / FPS);
-    if (sc.id === "library") dur = Math.max(dur, 9.5);
-    if (sc.id === "esp32" && esp) dur = Math.max(dur, Math.min(9, esp.frames / esp.fps));
+    if (sc.id === "library") dur = Math.max(dur, 7);
+    if (sc.id === "esp32" && esp) dur = Math.max(dur, Math.min(6.3, esp.frames / esp.fps));
     s.dur = +dur.toFixed(3);
     scenes.push(s);
     // Sound effects on the scene's own events.
@@ -62,6 +62,8 @@ export function buildTimeline({ durations, shots, esp }) {
         if (i === unplug) sfx.push({ id: "unplug", start: +(t + (i - s.from) / FPS).toFixed(3), gain: -8 });
         if (i === replug) sfx.push({ id: "plug", start: +(t + (i - s.from) / FPS).toFixed(3), gain: -8 });
       }
+    if (sc.id === "games" && shots.ttt) // a soft click on each tic-tac-toe tap; the shot plays from the scene's start
+      shots.ttt.frames.forEach((f, i) => f.taps && sfx.push({ id: "click", start: +(t + i / FPS).toFixed(3), gain: -14 }));
     if (sc.id === "proof") sfx.push({ id: "tick", start: t + 0.4, gain: -16 });
     if (sc.id === "end") sfx.push({ id: "impact", start: t + 0.2, gain: -9 });
     t += s.dur;

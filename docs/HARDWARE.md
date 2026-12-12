@@ -4,15 +4,15 @@
 
 | Check | Desktop simulator (macOS arm64; Linux in CI) | ESP32-S3 firmware in Espressif's QEMU | Physical board |
 | --- | --- | --- | --- |
-| Device tests (`make test-c`), 148 checks | Pass, also under ASan + UBSan | — | Not run |
+| Device tests (`make test-c`), 185 checks | Pass, also under ASan + UBSan | — | Not run |
 | Protocol fuzzer (`make asan`, `make fuzz`) | Pass, 20 000 (sanitized) and 50 000 iterations | — | Not run |
 | Conformance L1N native mount, 58 cases | Pass | — | Not run |
 | Conformance L2 native interaction, 12 cases | Pass | — | Not run |
-| Native integration tests (streaming, programs, standard library, model adapter, WebAssembly equivalence, demo), 27 | Pass | — | Not run |
+| Native integration tests (streaming, programs, standard library, model adapter, WebAssembly equivalence, demo, games), 34 | Pass | — | Not run |
 | The renderer as a CMake library in a firmware-shaped project (`make cmake-check`) | Builds, handshakes, acknowledges a batch | — | Not run |
-| The renderer as an ESP-IDF component (`make esp32`, ESP-IDF 5.5.6) | — | Builds for the ESP32-S3 with LVGL 9.2.2 from the component registry: renderer 18 224 B code + 1 265 B read-only data, 0 B RAM; image 529 KiB | Not flashed |
+| The renderer as an ESP-IDF component (`make esp32`, ESP-IDF 5.5.6) | — | Builds for the ESP32-S3 with LVGL 9.2.2 from the component registry: renderer 20 289 B code + 1 470 B read-only data, 0 B RAM; image 531 KiB | Not flashed |
 | Stream a program to the firmware over its UART (`make esp32-qemu`) | — | Boots, answers `HELLO`, builds the studio panel (10 widgets, 0 rejected), sends 4 key-press changes made mid-stream; peak LVGL heap 37.6 KiB, 198 KB system heap free ([reports/esp32s3-qemu.json](../reports/esp32s3-qemu.json)) | Not run |
-| Cross-compile for Cortex-M4F (`make size`) | 25.4 KiB code, 0 static RAM, no libc calls, compiled with clang `--target=thumbv7em-none-eabihf -Os` | — | Compile only: not linked, flashed or run |
+| Cross-compile for Cortex-M4F (`make size`) | 27.9 KiB code, 0 static RAM, no libc calls, compiled with clang `--target=thumbv7em-none-eabihf -Os` | — | Compile only: not linked, flashed or run |
 
 No physical microcontroller has run this code yet. The ESP32-S3 results come from Espressif's QEMU: the firmware is the real Xtensa image ESP-IDF builds (bootloader, FreeRTOS, the UART driver, LVGL, the renderer), executed instruction by instruction, with a virtual RGB panel (`esp_lcd_qemu_rgb`) instead of a board's display driver and key presses injected over the serial line instead of a touch controller. Memory figures from it are the firmware's own; QEMU's timing says nothing about a board's, so none is claimed. The simulator is a faithful model of the device side: it compiles the same `src/` files against the same LVGL 9.2.2 build and `config/lv_conf.h` (RGB565, LVGL's own bounded heap, a 40-line partial render buffer as on a microcontroller), and it receives the protocol byte for byte as a UART would deliver it. What it cannot show is the speed of a real SPI display, a slower CPU, or a specific driver's behaviour.
 
